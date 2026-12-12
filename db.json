@@ -1,0 +1,413 @@
+[
+  {
+    "id": "prod-01",
+    "nombre": "Arroz Blanco 500 g",
+    "categoria": "Despensa",
+    "stockActual": 934,
+    "costoUnitario": 2300,
+    "precioVenta": 2900,
+    "metaMensualUnidades": 932,
+    "ventasMensuales": [
+      { "mes": "Enero", "inventarioInicial": 950, "unidades": 829, "meta": 855, "festividad": "Reyes / Inicio de año" },
+      { "mes": "Febrero", "inventarioInicial": 1000, "unidades": 881, "meta": 889, "festividad": "San Valentín" },
+      { "mes": "Marzo", "inventarioInicial": 960, "unidades": 855, "meta": 829, "festividad": "Día de la Mujer" },
+      { "mes": "Abril", "inventarioInicial": 1020, "unidades": 864, "meta": 927, "festividad": "Semana Santa" },
+      { "mes": "Mayo", "inventarioInicial": 1080, "unidades": 983, "meta": 945, "festividad": "Día de la Madre" },
+      { "mes": "Junio", "inventarioInicial": 1050, "unidades": 964, "meta": 926, "festividad": "Día del Padre / Prima" },
+      { "mes": "Julio", "inventarioInicial": 990, "unidades": 882, "meta": 918, "festividad": "Independencia" },
+      { "mes": "Agosto", "inventarioInicial": 980, "unidades": 855, "meta": 889, "festividad": "Cometas / Vuelta a clases" },
+      { "mes": "Septiembre", "inventarioInicial": 1040, "unidades": 973, "meta": 907, "festividad": "Amor y Amistad" },
+      { "mes": "Octubre", "inventarioInicial": 970, "unidades": 873, "meta": 900, "festividad": "Halloween" },
+      { "mes": "Noviembre", "inventarioInicial": 1120, "unidades": 1030, "meta": 1020, "festividad": "Black Friday" },
+      { "mes": "Diciembre", "inventarioInicial": 1350, "unidades": 1215, "meta": 1179, "festividad": "Navidad / Prima" }
+    ],
+    "ventasPorHora": [
+      { "franja": "07:00 - 10:00", "porcentaje": 14 },
+      { "franja": "10:00 - 13:00", "porcentaje": 24 },
+      { "franja": "13:00 - 16:00", "porcentaje": 20 },
+      { "franja": "16:00 - 19:00", "porcentaje": 26 },
+      { "franja": "19:00 - 21:00", "porcentaje": 16 }
+    ],
+    "calendarioFestividades": [
+      { "mes": "Abril", "evento": "Semana Santa", "anticipacionSemanas": 3, "enfoque": "Reforzar despensa básica y ofertas de volumen" },
+      { "mes": "Diciembre", "evento": "Navidad", "anticipacionSemanas": 4, "enfoque": "Combos de cena navideña" }
+    ]
+  },
+  {
+    "id": "prod-02",
+    "nombre": "Aceite de Girasol 1 L",
+    "categoria": "Despensa",
+    "stockActual": 290,
+    "costoUnitario": 11800,
+    "precioVenta": 14500,
+    "metaMensualUnidades": 318,
+    "ventasMensuales": [
+      { "mes": "Enero", "inventarioInicial": 360, "unidades": 323, "meta": 292, "festividad": "Reyes / Inicio de año" },
+      { "mes": "Febrero", "inventarioInicial": 370, "unidades": 342, "meta": 303, "festividad": "San Valentín" },
+      { "mes": "Marzo", "inventarioInicial": 350, "unidades": 332, "meta": 283, "festividad": "Día de la Mujer" },
+      { "mes": "Abril", "inventarioInicial": 380, "unidades": 336, "meta": 316, "festividad": "Semana Santa" },
+      { "mes": "Mayo", "inventarioInicial": 410, "unidades": 382, "meta": 322, "festividad": "Día de la Madre" },
+      { "mes": "Junio", "inventarioInicial": 400, "unidades": 375, "meta": 316, "festividad": "Día del Padre / Prima" },
+      { "mes": "Julio", "inventarioInicial": 380, "unidades": 343, "meta": 313, "festividad": "Independencia" },
+      { "mes": "Agosto", "inventarioInicial": 370, "unidades": 332, "meta": 303, "festividad": "Cometas / Vuelta a clases" },
+      { "mes": "Septiembre", "inventarioInicial": 405, "unidades": 379, "meta": 309, "festividad": "Amor y Amistad" },
+      { "mes": "Octubre", "inventarioInicial": 375, "unidades": 340, "meta": 307, "festividad": "Halloween" },
+      { "mes": "Noviembre", "inventarioInicial": 430, "unidades": 400, "meta": 348, "festividad": "Black Friday" },
+      { "mes": "Diciembre", "inventarioInicial": 510, "unidades": 473, "meta": 402, "festividad": "Navidad / Prima" }
+    ],
+    "ventasPorHora": [
+      { "franja": "07:00 - 10:00", "porcentaje": 12 },
+      { "franja": "10:00 - 13:00", "porcentaje": 26 },
+      { "franja": "13:00 - 16:00", "porcentaje": 22 },
+      { "franja": "16:00 - 19:00", "porcentaje": 28 },
+      { "franja": "19:00 - 21:00", "porcentaje": 12 }
+    ],
+    "calendarioFestividades": [
+      { "mes": "Abril", "evento": "Semana Santa", "anticipacionSemanas": 3, "enfoque": "Exhibición junto a pescado y harinas" },
+      { "mes": "Noviembre", "evento": "Black Friday", "anticipacionSemanas": 4, "enfoque": "Pack x2 con descuento" },
+      { "mes": "Diciembre", "evento": "Navidad", "anticipacionSemanas": 4, "enfoque": "Asegurar inventario para la temporada" }
+    ]
+  },
+  {
+    "id": "prod-03",
+    "nombre": "Café Molido 250 g",
+    "categoria": "Despensa",
+    "stockActual": 413,
+    "costoUnitario": 7200,
+    "precioVenta": 9800,
+    "metaMensualUnidades": 449,
+    "ventasMensuales": [
+      { "mes": "Enero", "inventarioInicial": 500, "unidades": 461, "meta": 413, "festividad": "Reyes / Inicio de año" },
+      { "mes": "Febrero", "inventarioInicial": 520, "unidades": 489, "meta": 430, "festividad": "San Valentín" },
+      { "mes": "Marzo", "inventarioInicial": 500, "unidades": 475, "meta": 401, "festividad": "Día de la Mujer" },
+      { "mes": "Abril", "inventarioInicial": 520, "unidades": 480, "meta": 448, "festividad": "Semana Santa" },
+      { "mes": "Mayo", "inventarioInicial": 630, "unidades": 598, "meta": 500, "festividad": "Día de la Madre" },
+      { "mes": "Junio", "inventarioInicial": 570, "unidades": 536, "meta": 447, "festividad": "Día del Padre / Prima" },
+      { "mes": "Julio", "inventarioInicial": 500, "unidades": 466, "meta": 421, "festividad": "Independencia" },
+      { "mes": "Agosto", "inventarioInicial": 510, "unidades": 475, "meta": 430, "festividad": "Cometas / Vuelta a clases" },
+      { "mes": "Septiembre", "inventarioInicial": 550, "unidades": 515, "meta": 417, "festividad": "Amor y Amistad" },
+      { "mes": "Octubre", "inventarioInicial": 520, "unidades": 485, "meta": 435, "festividad": "Halloween" },
+      { "mes": "Noviembre", "inventarioInicial": 610, "unidades": 572, "meta": 493, "festividad": "Black Friday" },
+      { "mes": "Diciembre", "inventarioInicial": 700, "unidades": 650, "meta": 548, "festividad": "Navidad / Prima" }
+    ],
+    "ventasPorHora": [
+      { "franja": "07:00 - 10:00", "porcentaje": 30 },
+      { "franja": "10:00 - 13:00", "porcentaje": 22 },
+      { "franja": "13:00 - 16:00", "porcentaje": 14 },
+      { "franja": "16:00 - 19:00", "porcentaje": 22 },
+      { "franja": "19:00 - 21:00", "porcentaje": 12 }
+    ],
+    "calendarioFestividades": [
+      { "mes": "Mayo", "evento": "Día de la Madre", "anticipacionSemanas": 4, "enfoque": "Canasta de regalo con café y galletas" },
+      { "mes": "Diciembre", "evento": "Navidad / Prima", "anticipacionSemanas": 5, "enfoque": "Temporada pico: asegurar inventario +30%" }
+    ]
+  },
+  {
+    "id": "prod-04",
+    "nombre": "Leche Entera 1 L",
+    "categoria": "Lácteos y huevos",
+    "stockActual": 1017,
+    "costoUnitario": 3900,
+    "precioVenta": 4600,
+    "metaMensualUnidades": 1526,
+    "ventasMensuales": [
+      { "mes": "Enero", "inventarioInicial": 1500, "unidades": 1290, "meta": 1400, "festividad": "Reyes / Inicio de año" },
+      { "mes": "Febrero", "inventarioInicial": 1600, "unidades": 1370, "meta": 1456, "festividad": "San Valentín" },
+      { "mes": "Marzo", "inventarioInicial": 1520, "unidades": 1330, "meta": 1358, "festividad": "Día de la Mujer" },
+      { "mes": "Abril", "inventarioInicial": 1650, "unidades": 1344, "meta": 1518, "festividad": "Semana Santa" },
+      { "mes": "Mayo", "inventarioInicial": 1700, "unidades": 1529, "meta": 1547, "festividad": "Día de la Madre" },
+      { "mes": "Junio", "inventarioInicial": 1680, "unidades": 1499, "meta": 1516, "festividad": "Día del Padre / Prima" },
+      { "mes": "Julio", "inventarioInicial": 1620, "unidades": 1372, "meta": 1503, "festividad": "Independencia" },
+      { "mes": "Agosto", "inventarioInicial": 1580, "unidades": 1330, "meta": 1456, "festividad": "Cometas / Vuelta a clases" },
+      { "mes": "Septiembre", "inventarioInicial": 1680, "unidades": 1514, "meta": 1485, "festividad": "Amor y Amistad" },
+      { "mes": "Octubre", "inventarioInicial": 1600, "unidades": 1358, "meta": 1474, "festividad": "Halloween" },
+      { "mes": "Noviembre", "inventarioInicial": 1800, "unidades": 1602, "meta": 1670, "festividad": "Black Friday" },
+      { "mes": "Diciembre", "inventarioInicial": 2100, "unidades": 1890, "meta": 1930, "festividad": "Navidad / Prima" }
+    ],
+    "ventasPorHora": [
+      { "franja": "07:00 - 10:00", "porcentaje": 28 },
+      { "franja": "10:00 - 13:00", "porcentaje": 20 },
+      { "franja": "13:00 - 16:00", "porcentaje": 14 },
+      { "franja": "16:00 - 19:00", "porcentaje": 24 },
+      { "franja": "19:00 - 21:00", "porcentaje": 14 }
+    ],
+    "calendarioFestividades": [
+      { "mes": "Enero", "evento": "Regreso a clases", "anticipacionSemanas": 2, "enfoque": "Ofertas de lonchera en bolsa de 6 unidades" },
+      { "mes": "Diciembre", "evento": "Navidad", "anticipacionSemanas": 3, "enfoque": "Reforzar junto a postres y buñuelos" }
+    ]
+  },
+  {
+    "id": "prod-05",
+    "nombre": "Huevos AA x30",
+    "categoria": "Lácteos y huevos",
+    "stockActual": 345,
+    "costoUnitario": 16200,
+    "precioVenta": 19500,
+    "metaMensualUnidades": 432,
+    "ventasMensuales": [
+      { "mes": "Enero", "inventarioInicial": 440, "unidades": 387, "meta": 399, "festividad": "Reyes / Inicio de año" },
+      { "mes": "Febrero", "inventarioInicial": 460, "unidades": 411, "meta": 415, "festividad": "San Valentín" },
+      { "mes": "Marzo", "inventarioInicial": 440, "unidades": 399, "meta": 387, "festividad": "Día de la Mujer" },
+      { "mes": "Abril", "inventarioInicial": 580, "unidades": 504, "meta": 541, "festividad": "Semana Santa" },
+      { "mes": "Mayo", "inventarioInicial": 480, "unidades": 437, "meta": 420, "festividad": "Día de la Madre" },
+      { "mes": "Junio", "inventarioInicial": 470, "unidades": 428, "meta": 412, "festividad": "Día del Padre / Prima" },
+      { "mes": "Julio", "inventarioInicial": 440, "unidades": 391, "meta": 407, "festividad": "Independencia" },
+      { "mes": "Agosto", "inventarioInicial": 450, "unidades": 399, "meta": 415, "festividad": "Cometas / Vuelta a clases" },
+      { "mes": "Septiembre", "inventarioInicial": 475, "unidades": 433, "meta": 403, "festividad": "Amor y Amistad" },
+      { "mes": "Octubre", "inventarioInicial": 460, "unidades": 407, "meta": 420, "festividad": "Halloween" },
+      { "mes": "Noviembre", "inventarioInicial": 510, "unidades": 459, "meta": 454, "festividad": "Black Friday" },
+      { "mes": "Diciembre", "inventarioInicial": 580, "unidades": 525, "meta": 509, "festividad": "Navidad / Prima" }
+    ],
+    "ventasPorHora": [
+      { "franja": "07:00 - 10:00", "porcentaje": 22 },
+      { "franja": "10:00 - 13:00", "porcentaje": 22 },
+      { "franja": "13:00 - 16:00", "porcentaje": 16 },
+      { "franja": "16:00 - 19:00", "porcentaje": 28 },
+      { "franja": "19:00 - 21:00", "porcentaje": 12 }
+    ],
+    "calendarioFestividades": [
+      { "mes": "Abril", "evento": "Semana Santa", "anticipacionSemanas": 3, "enfoque": "Pico de repostería: stock +25%" },
+      { "mes": "Diciembre", "evento": "Navidad", "anticipacionSemanas": 4, "enfoque": "Combos de pastelería" }
+    ]
+  },
+  {
+    "id": "prod-06",
+    "nombre": "Gaseosa 2.5 L",
+    "categoria": "Bebidas",
+    "stockActual": 961,
+    "costoUnitario": 5600,
+    "precioVenta": 7900,
+    "metaMensualUnidades": 1089,
+    "ventasMensuales": [
+      { "mes": "Enero", "inventarioInicial": 1100, "unidades": 776, "meta": 1000, "festividad": "Reyes / Inicio de año" },
+      { "mes": "Febrero", "inventarioInicial": 1150, "unidades": 783, "meta": 988, "festividad": "San Valentín" },
+      { "mes": "Marzo", "inventarioInicial": 1100, "unidades": 760, "meta": 922, "festividad": "Día de la Mujer" },
+      { "mes": "Abril", "inventarioInicial": 1150, "unidades": 768, "meta": 1030, "festividad": "Semana Santa" },
+      { "mes": "Mayo", "inventarioInicial": 1150, "unidades": 832, "meta": 1000, "festividad": "Día de la Madre" },
+      { "mes": "Junio", "inventarioInicial": 1300, "unidades": 979, "meta": 1176, "festividad": "Día del Padre / Prima" },
+      { "mes": "Julio", "inventarioInicial": 1150, "unidades": 784, "meta": 1020, "festividad": "Independencia" },
+      { "mes": "Agosto", "inventarioInicial": 1100, "unidades": 760, "meta": 988, "festividad": "Cometas / Vuelta a clases" },
+      { "mes": "Septiembre", "inventarioInicial": 1250, "unidades": 989, "meta": 1152, "festividad": "Amor y Amistad" },
+      { "mes": "Octubre", "inventarioInicial": 1100, "unidades": 776, "meta": 1000, "festividad": "Halloween" },
+      { "mes": "Noviembre", "inventarioInicial": 1350, "unidades": 998, "meta": 1236, "festividad": "Black Friday" },
+      { "mes": "Diciembre", "inventarioInicial": 1650, "unidades": 1280, "meta": 1552, "festividad": "Navidad / Prima" }
+    ],
+    "ventasPorHora": [
+      { "franja": "07:00 - 10:00", "porcentaje": 8 },
+      { "franja": "10:00 - 13:00", "porcentaje": 16 },
+      { "franja": "13:00 - 16:00", "porcentaje": 18 },
+      { "franja": "16:00 - 19:00", "porcentaje": 36 },
+      { "franja": "19:00 - 21:00", "porcentaje": 22 }
+    ],
+    "calendarioFestividades": [
+      { "mes": "Junio", "evento": "Día del Padre / Prima", "anticipacionSemanas": 4, "enfoque": "Exhibición en cabecera de góndola" },
+      { "mes": "Septiembre", "evento": "Amor y Amistad", "anticipacionSemanas": 3, "enfoque": "Combo con snacks" },
+      { "mes": "Diciembre", "evento": "Navidad / Prima", "anticipacionSemanas": 6, "enfoque": "Compra anticipada obligatoria" }
+    ]
+  },
+  {
+    "id": "prod-07",
+    "nombre": "Cerveza Lata 330 ml x6",
+    "categoria": "Bebidas",
+    "stockActual": 332,
+    "costoUnitario": 16500,
+    "precioVenta": 21000,
+    "metaMensualUnidades": 351,
+    "ventasMensuales": [
+      { "mes": "Enero", "inventarioInicial": 400, "unidades": 369, "meta": 322, "festividad": "Reyes / Inicio de año" },
+      { "mes": "Febrero", "inventarioInicial": 400, "unidades": 372, "meta": 318, "festividad": "San Valentín" },
+      { "mes": "Marzo", "inventarioInicial": 390, "unidades": 361, "meta": 297, "festividad": "Día de la Mujer" },
+      { "mes": "Abril", "inventarioInicial": 400, "unidades": 365, "meta": 332, "festividad": "Semana Santa" },
+      { "mes": "Mayo", "inventarioInicial": 420, "unidades": 395, "meta": 322, "festividad": "Día de la Madre" },
+      { "mes": "Junio", "inventarioInicial": 500, "unidades": 465, "meta": 379, "festividad": "Día del Padre / Prima" },
+      { "mes": "Julio", "inventarioInicial": 410, "unidades": 372, "meta": 328, "festividad": "Independencia" },
+      { "mes": "Agosto", "inventarioInicial": 395, "unidades": 361, "meta": 318, "festividad": "Cometas / Vuelta a clases" },
+      { "mes": "Septiembre", "inventarioInicial": 510, "unidades": 470, "meta": 371, "festividad": "Amor y Amistad" },
+      { "mes": "Octubre", "inventarioInicial": 405, "unidades": 369, "meta": 322, "festividad": "Halloween" },
+      { "mes": "Noviembre", "inventarioInicial": 520, "unidades": 474, "meta": 398, "festividad": "Black Friday" },
+      { "mes": "Diciembre", "inventarioInicial": 660, "unidades": 608, "meta": 500, "festividad": "Navidad / Prima" }
+    ],
+    "ventasPorHora": [
+      { "franja": "07:00 - 10:00", "porcentaje": 4 },
+      { "franja": "10:00 - 13:00", "porcentaje": 10 },
+      { "franja": "13:00 - 16:00", "porcentaje": 16 },
+      { "franja": "16:00 - 19:00", "porcentaje": 40 },
+      { "franja": "19:00 - 21:00", "porcentaje": 30 }
+    ],
+    "calendarioFestividades": [
+      { "mes": "Junio", "evento": "Día del Padre / Prima", "anticipacionSemanas": 5, "enfoque": "Pico de consumo: stock +30%" },
+      { "mes": "Noviembre", "evento": "Black Friday", "anticipacionSemanas": 4, "enfoque": "Pack con descuento por volumen" },
+      { "mes": "Diciembre", "evento": "Navidad / Prima", "anticipacionSemanas": 6, "enfoque": "Temporada pico: asegurar inventario" }
+    ]
+  },
+  {
+    "id": "prod-08",
+    "nombre": "Papel Higiénico x12",
+    "categoria": "Aseo del hogar",
+    "stockActual": 605,
+    "costoUnitario": 18500,
+    "precioVenta": 24900,
+    "metaMensualUnidades": 576,
+    "ventasMensuales": [
+      { "mes": "Enero", "inventarioInicial": 650, "unidades": 582, "meta": 571, "festividad": "Reyes / Inicio de año" },
+      { "mes": "Febrero", "inventarioInicial": 650, "unidades": 587, "meta": 565, "festividad": "San Valentín" },
+      { "mes": "Marzo", "inventarioInicial": 630, "unidades": 570, "meta": 527, "festividad": "Día de la Mujer" },
+      { "mes": "Abril", "inventarioInicial": 650, "unidades": 576, "meta": 589, "festividad": "Semana Santa" },
+      { "mes": "Mayo", "inventarioInicial": 680, "unidades": 624, "meta": 571, "festividad": "Día de la Madre" },
+      { "mes": "Junio", "inventarioInicial": 670, "unidades": 612, "meta": 560, "festividad": "Día del Padre / Prima" },
+      { "mes": "Julio", "inventarioInicial": 630, "unidades": 559, "meta": 554, "festividad": "Independencia" },
+      { "mes": "Agosto", "inventarioInicial": 640, "unidades": 570, "meta": 565, "festividad": "Cometas / Vuelta a clases" },
+      { "mes": "Septiembre", "inventarioInicial": 680, "unidades": 618, "meta": 549, "festividad": "Amor y Amistad" },
+      { "mes": "Octubre", "inventarioInicial": 650, "unidades": 582, "meta": 571, "festividad": "Halloween" },
+      { "mes": "Noviembre", "inventarioInicial": 780, "unidades": 718, "meta": 677, "festividad": "Black Friday" },
+      { "mes": "Diciembre", "inventarioInicial": 730, "unidades": 660, "meta": 610, "festividad": "Navidad / Prima" }
+    ],
+    "ventasPorHora": [
+      { "franja": "07:00 - 10:00", "porcentaje": 10 },
+      { "franja": "10:00 - 13:00", "porcentaje": 24 },
+      { "franja": "13:00 - 16:00", "porcentaje": 22 },
+      { "franja": "16:00 - 19:00", "porcentaje": 30 },
+      { "franja": "19:00 - 21:00", "porcentaje": 14 }
+    ],
+    "calendarioFestividades": [
+      { "mes": "Noviembre", "evento": "Black Friday", "anticipacionSemanas": 4, "enfoque": "Paca x2 con descuento" },
+      { "mes": "Diciembre", "evento": "Navidad", "anticipacionSemanas": 4, "enfoque": "Abastecimiento del hogar para fiestas" }
+    ]
+  },
+  {
+    "id": "prod-09",
+    "nombre": "Detergente en Polvo 1 kg",
+    "categoria": "Aseo del hogar",
+    "stockActual": 816,
+    "costoUnitario": 8900,
+    "precioVenta": 11900,
+    "metaMensualUnidades": 648,
+    "ventasMensuales": [
+      { "mes": "Enero", "inventarioInicial": 850, "unidades": 436, "meta": 643, "festividad": "Reyes / Inicio de año" },
+      { "mes": "Febrero", "inventarioInicial": 850, "unidades": 440, "meta": 635, "festividad": "San Valentín" },
+      { "mes": "Marzo", "inventarioInicial": 800, "unidades": 428, "meta": 592, "festividad": "Día de la Mujer" },
+      { "mes": "Abril", "inventarioInicial": 850, "unidades": 432, "meta": 662, "festividad": "Semana Santa" },
+      { "mes": "Mayo", "inventarioInicial": 850, "unidades": 468, "meta": 643, "festividad": "Día de la Madre" },
+      { "mes": "Junio", "inventarioInicial": 820, "unidades": 459, "meta": 630, "festividad": "Día del Padre / Prima" },
+      { "mes": "Julio", "inventarioInicial": 800, "unidades": 419, "meta": 623, "festividad": "Independencia" },
+      { "mes": "Agosto", "inventarioInicial": 800, "unidades": 428, "meta": 635, "festividad": "Cometas / Vuelta a clases" },
+      { "mes": "Septiembre", "inventarioInicial": 820, "unidades": 464, "meta": 617, "festividad": "Amor y Amistad" },
+      { "mes": "Octubre", "inventarioInicial": 800, "unidades": 436, "meta": 643, "festividad": "Halloween" },
+      { "mes": "Noviembre", "inventarioInicial": 900, "unidades": 538, "meta": 761, "festividad": "Black Friday" },
+      { "mes": "Diciembre", "inventarioInicial": 850, "unidades": 495, "meta": 686, "festividad": "Navidad / Prima" }
+    ],
+    "ventasPorHora": [
+      { "franja": "07:00 - 10:00", "porcentaje": 12 },
+      { "franja": "10:00 - 13:00", "porcentaje": 26 },
+      { "franja": "13:00 - 16:00", "porcentaje": 22 },
+      { "franja": "16:00 - 19:00", "porcentaje": 28 },
+      { "franja": "19:00 - 21:00", "porcentaje": 12 }
+    ],
+    "calendarioFestividades": [
+      { "mes": "Marzo", "evento": "Día de la Mujer", "anticipacionSemanas": 2, "enfoque": "Combo con suavizante" },
+      { "mes": "Noviembre", "evento": "Black Friday", "anticipacionSemanas": 3, "enfoque": "Descuento 20% para evacuar stock" }
+    ]
+  },
+  {
+    "id": "prod-10",
+    "nombre": "Suavizante Premium 2 L",
+    "categoria": "Aseo del hogar",
+    "stockActual": 806,
+    "costoUnitario": 13800,
+    "precioVenta": 17900,
+    "metaMensualUnidades": 278,
+    "ventasMensuales": [
+      { "mes": "Enero", "inventarioInicial": 750, "unidades": 155, "meta": 276, "festividad": "Reyes / Inicio de año" },
+      { "mes": "Febrero", "inventarioInicial": 760, "unidades": 157, "meta": 273, "festividad": "San Valentín" },
+      { "mes": "Marzo", "inventarioInicial": 760, "unidades": 152, "meta": 254, "festividad": "Día de la Mujer" },
+      { "mes": "Abril", "inventarioInicial": 780, "unidades": 154, "meta": 284, "festividad": "Semana Santa" },
+      { "mes": "Mayo", "inventarioInicial": 780, "unidades": 166, "meta": 276, "festividad": "Día de la Madre" },
+      { "mes": "Junio", "inventarioInicial": 790, "unidades": 163, "meta": 270, "festividad": "Día del Padre / Prima" },
+      { "mes": "Julio", "inventarioInicial": 790, "unidades": 149, "meta": 267, "festividad": "Independencia" },
+      { "mes": "Agosto", "inventarioInicial": 800, "unidades": 152, "meta": 273, "festividad": "Cometas / Vuelta a clases" },
+      { "mes": "Septiembre", "inventarioInicial": 800, "unidades": 165, "meta": 265, "festividad": "Amor y Amistad" },
+      { "mes": "Octubre", "inventarioInicial": 810, "unidades": 155, "meta": 276, "festividad": "Halloween" },
+      { "mes": "Noviembre", "inventarioInicial": 830, "unidades": 191, "meta": 327, "festividad": "Black Friday" },
+      { "mes": "Diciembre", "inventarioInicial": 820, "unidades": 176, "meta": 294, "festividad": "Navidad / Prima" }
+    ],
+    "ventasPorHora": [
+      { "franja": "07:00 - 10:00", "porcentaje": 10 },
+      { "franja": "10:00 - 13:00", "porcentaje": 22 },
+      { "franja": "13:00 - 16:00", "porcentaje": 22 },
+      { "franja": "16:00 - 19:00", "porcentaje": 32 },
+      { "franja": "19:00 - 21:00", "porcentaje": 14 }
+    ],
+    "calendarioFestividades": [
+      { "mes": "Noviembre", "evento": "Black Friday", "anticipacionSemanas": 3, "enfoque": "Liquidar con 2x1 y evaluar descontinuar" },
+      { "mes": "Diciembre", "evento": "Navidad", "anticipacionSemanas": 3, "enfoque": "Combo con detergente" }
+    ]
+  },
+  {
+    "id": "prod-11",
+    "nombre": "Aguacate Hass (kg)",
+    "categoria": "Frutas y verduras",
+    "stockActual": 115,
+    "costoUnitario": 7000,
+    "precioVenta": 9800,
+    "metaMensualUnidades": 303,
+    "ventasMensuales": [
+      { "mes": "Enero", "inventarioInicial": 340, "unidades": 310, "meta": 296, "festividad": "Reyes / Inicio de año" },
+      { "mes": "Febrero", "inventarioInicial": 340, "unidades": 313, "meta": 293, "festividad": "San Valentín" },
+      { "mes": "Marzo", "inventarioInicial": 330, "unidades": 304, "meta": 273, "festividad": "Día de la Mujer" },
+      { "mes": "Abril", "inventarioInicial": 400, "unidades": 369, "meta": 366, "festividad": "Semana Santa" },
+      { "mes": "Mayo", "inventarioInicial": 360, "unidades": 333, "meta": 296, "festividad": "Día de la Madre" },
+      { "mes": "Junio", "inventarioInicial": 350, "unidades": 326, "meta": 290, "festividad": "Día del Padre / Prima" },
+      { "mes": "Julio", "inventarioInicial": 330, "unidades": 298, "meta": 287, "festividad": "Independencia" },
+      { "mes": "Agosto", "inventarioInicial": 335, "unidades": 304, "meta": 293, "festividad": "Cometas / Vuelta a clases" },
+      { "mes": "Septiembre", "inventarioInicial": 360, "unidades": 330, "meta": 284, "festividad": "Amor y Amistad" },
+      { "mes": "Octubre", "inventarioInicial": 340, "unidades": 310, "meta": 296, "festividad": "Halloween" },
+      { "mes": "Noviembre", "inventarioInicial": 380, "unidades": 349, "meta": 320, "festividad": "Black Friday" },
+      { "mes": "Diciembre", "inventarioInicial": 420, "unidades": 384, "meta": 345, "festividad": "Navidad / Prima" }
+    ],
+    "ventasPorHora": [
+      { "franja": "07:00 - 10:00", "porcentaje": 26 },
+      { "franja": "10:00 - 13:00", "porcentaje": 28 },
+      { "franja": "13:00 - 16:00", "porcentaje": 16 },
+      { "franja": "16:00 - 19:00", "porcentaje": 22 },
+      { "franja": "19:00 - 21:00", "porcentaje": 8 }
+    ],
+    "calendarioFestividades": [
+      { "mes": "Abril", "evento": "Semana Santa", "anticipacionSemanas": 2, "enfoque": "Pedido semanal al proveedor para evitar merma" },
+      { "mes": "Diciembre", "evento": "Navidad", "anticipacionSemanas": 2, "enfoque": "Reforzar para cenas y ensaladas" }
+    ]
+  },
+  {
+    "id": "prod-12",
+    "nombre": "Tomate Chonto (kg)",
+    "categoria": "Frutas y verduras",
+    "stockActual": 197,
+    "costoUnitario": 2800,
+    "precioVenta": 4200,
+    "metaMensualUnidades": 546,
+    "ventasMensuales": [
+      { "mes": "Enero", "inventarioInicial": 560, "unidades": 466, "meta": 533, "festividad": "Reyes / Inicio de año" },
+      { "mes": "Febrero", "inventarioInicial": 560, "unidades": 470, "meta": 527, "festividad": "San Valentín" },
+      { "mes": "Marzo", "inventarioInicial": 530, "unidades": 456, "meta": 491, "festividad": "Día de la Mujer" },
+      { "mes": "Abril", "inventarioInicial": 680, "unidades": 553, "meta": 659, "festividad": "Semana Santa" },
+      { "mes": "Mayo", "inventarioInicial": 560, "unidades": 499, "meta": 533, "festividad": "Día de la Madre" },
+      { "mes": "Junio", "inventarioInicial": 550, "unidades": 490, "meta": 523, "festividad": "Día del Padre / Prima" },
+      { "mes": "Julio", "inventarioInicial": 540, "unidades": 447, "meta": 517, "festividad": "Independencia" },
+      { "mes": "Agosto", "inventarioInicial": 550, "unidades": 456, "meta": 527, "festividad": "Cometas / Vuelta a clases" },
+      { "mes": "Septiembre", "inventarioInicial": 540, "unidades": 494, "meta": 512, "festividad": "Amor y Amistad" },
+      { "mes": "Octubre", "inventarioInicial": 560, "unidades": 466, "meta": 533, "festividad": "Halloween" },
+      { "mes": "Noviembre", "inventarioInicial": 600, "unidades": 524, "meta": 577, "festividad": "Black Friday" },
+      { "mes": "Diciembre", "inventarioInicial": 650, "unidades": 576, "meta": 621, "festividad": "Navidad / Prima" }
+    ],
+    "ventasPorHora": [
+      { "franja": "07:00 - 10:00", "porcentaje": 28 },
+      { "franja": "10:00 - 13:00", "porcentaje": 28 },
+      { "franja": "13:00 - 16:00", "porcentaje": 14 },
+      { "franja": "16:00 - 19:00", "porcentaje": 22 },
+      { "franja": "19:00 - 21:00", "porcentaje": 8 }
+    ],
+    "calendarioFestividades": [
+      { "mes": "Abril", "evento": "Semana Santa", "anticipacionSemanas": 2, "enfoque": "Compra semanal con rotación estricta" },
+      { "mes": "Diciembre", "evento": "Navidad", "anticipacionSemanas": 2, "enfoque": "Ajustar compra semanal para evitar merma" }
+    ]
+  }
+]

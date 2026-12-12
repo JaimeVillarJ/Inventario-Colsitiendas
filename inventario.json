@@ -1,0 +1,509 @@
+{
+  "pacas": [
+    {
+      "codigo": "300363",
+      "nombre": "BIG COLA 400 ML X 12 UN",
+      "precio": 13300,
+      "unidadesPorPaca": 12,
+      "stockInicialPacas": 50,
+      "unidades": [
+        {
+          "codigo": "7707244560279",
+          "nombre": "GASEOSA BIG COLA MANZANA X 400 ML",
+          "precio": 1300
+        },
+        {
+          "codigo": "7707244560293",
+          "nombre": "GASEOSA BIG COLA NARANJA 400 GR",
+          "precio": 1300
+        },
+        {
+          "codigo": "7707244560620",
+          "nombre": "GASEOSA BIG COLA SURTIDO X 400 ML",
+          "precio": 1300
+        },
+        {
+          "codigo": "7707244562044",
+          "nombre": "BIG COLA PINA X 400 ML",
+          "precio": 1300
+        },
+        {
+          "codigo": "7709139854005",
+          "nombre": "BIG COLA UVA X 400 ML",
+          "precio": 1300
+        },
+        {
+          "codigo": "7709029739313",
+          "nombre": "BIG COLA SODA X 400 ML",
+          "precio": 1400
+        }
+      ]
+    },
+    {
+      "codigo": "P02",
+      "nombre": "COCA COLA 250 ML X 12 UND",
+      "precio": 20000,
+      "unidadesPorPaca": 12,
+      "stockInicialPacas": 50,
+      "unidades": [
+        {
+          "codigo": "U15",
+          "nombre": "GASEOSA COCA COLA ZERO X 250 ML",
+          "precio": 1700
+        }
+      ],
+      "nota": "Misma marca y medida (250 ML). La unidad es sabor Zero: verificar."
+    },
+    {
+      "codigo": "COCACOLAX12UNDX400ML",
+      "nombre": "COCA COLA X 12 UND X 400 ML",
+      "precio": 30900,
+      "unidadesPorPaca": 12,
+      "stockInicialPacas": 133,
+      "stockInicialUnidades": 40,
+      "unidades": [
+        {
+          "codigo": "7702535011089",
+          "nombre": "GASEOSA COCA COLA X 400 ML",
+          "precio": 3000
+        }
+      ],
+      "nota": "Misma marca y medida (400 ML)."
+    },
+    {
+      "codigo": "GASEOSA QUATRO X 400 ML X 12 UND",
+      "nombre": "GASEOSA QUATRO X 400 ML X 12 UND",
+      "precio": 24900,
+      "unidadesPorPaca": 12,
+      "stockInicialPacas": 20,
+      "stockInicialUnidades": 17,
+      "unidades": [
+        {
+          "codigo": "7702535012079",
+          "nombre": "GASEOSA QUATRO X 400 ML",
+          "precio": 2100
+        }
+      ]
+    },
+    {
+      "codigo": "P04",
+      "nombre": "COCA COLA X 6 UND DE 250 GR",
+      "precio": 11000,
+      "unidadesPorPaca": 6,
+      "stockInicialPacas": 50,
+      "unidades": [
+        {
+          "codigo": "U06",
+          "nombre": "COCA COLA ORIGINAL LATA X 269 ML",
+          "precio": 2900
+        }
+      ],
+      "cruceAproximado": true,
+      "nota": "La unidad de 250 ML ya se asignó a P02; la medida más cercana es la lata de 269 ML. Se asume que 'GR' es ML."
+    },
+    {
+      "codigo": "P05",
+      "nombre": "GASEOSA COCA COLA MAS QUATRO X 2 UN X 3 LITROS",
+      "precio": 16900,
+      "unidadesPorPaca": 2,
+      "stockInicialPacas": 50,
+      "unidades": [
+        {
+          "codigo": "U13",
+          "nombre": "GASEOSA COCA COLA X 3000 ML",
+          "precio": 10500
+        }
+      ],
+      "nota": "Misma marca y medida (3 LT). El combo incluye Quatro, pero la unidad es Coca-Cola."
+    },
+    {
+      "codigo": "JUGO PULP X 400 ML X 12 UND",
+      "nombre": "JUGO NECTAR PULP FRUTA 400 ML X 12 UND",
+      "precio": 21200,
+      "unidadesPorPaca": 12,
+      "stockInicialPacas": 50,
+      "unidades": [
+        {
+          "codigo": "7708092371086",
+          "nombre": "JUGO NECTAR PULP DURAZNO X 400 ML",
+          "precio": 2100
+        },
+        {
+          "codigo": "7708092371512",
+          "nombre": "JUGO NECTAR PULP MANZANA X 400 ML",
+          "precio": 2100
+        },
+        {
+          "codigo": "7709858744663",
+          "nombre": "JUGO PULP X 400 ML",
+          "precio": 2100
+        },
+        {
+          "codigo": "7709947664582",
+          "nombre": "JUGO MANGO NECTAR PULP X 400 ML",
+          "precio": 2100
+        }
+      ]
+    },
+    {
+      "codigo": "P07",
+      "nombre": "PACA AZUCAR MAYAGUEZ BLANCA X 500 GR X 25 UND",
+      "precio": 52300,
+      "unidadesPorPaca": 25,
+      "stockInicialPacas": 50,
+      "unidades": [
+        {
+          "codigo": "U03",
+          "nombre": "AZUCAR MAYAGUEZ BLANCA X 500 GR",
+          "precio": 2200
+        }
+      ],
+      "nota": "Misma marca y medida (500 GR)."
+    },
+    {
+      "codigo": "PACA BIG COLA 1.75 ML",
+      "nombre": "PACA BIG COLA 1.75 ML X 8 UND",
+      "precio": 23900,
+      "unidadesPorPaca": 8,
+      "stockInicialPacas": 25,
+      "stockInicialUnidades": 27,
+      "unidades": [
+        {
+          "codigo": "7709947664520",
+          "nombre": "GASEOSA BIG COLA LIMA-LIMON X 1.75 L",
+          "precio": 3200
+        },
+        {
+          "codigo": "7708507552666",
+          "nombre": "GASEOSA BIG COLA REGULAR X 1.75 ML",
+          "precio": 3200
+        },
+        {
+          "codigo": "7708507552673",
+          "nombre": "GASEOSA BIG COLA MANZANA X 1.75 ML",
+          "precio": 3200
+        },
+        {
+          "codigo": "7708507552406",
+          "nombre": "GASESOSA BIG COLA PINA X 1.75ML",
+          "precio": 3200
+        }
+      ]
+    },
+    {
+      "codigo": "300368",
+      "nombre": "PACA COCA COLA 1.5 LT X 12 UN",
+      "precio": 64900,
+      "unidadesPorPaca": 12,
+      "stockInicialPacas": 101,
+      "stockInicialUnidades": 27,
+      "unidades": [
+        {
+          "codigo": "7702535024423",
+          "nombre": "GASEOSA COCA COLA X 1.5 L",
+          "precio": 6500
+        }
+      ],
+      "nota": "Misma marca y medida (1.5 LT)."
+    },
+    {
+      "codigo": "21545",
+      "nombre": "PACA DE JUGO DEL VALLE X 400 ML X 12 UND",
+      "precio": 23000,
+      "unidadesPorPaca": 12,
+      "stockInicialPacas": 63,
+      "stockInicialUnidades": 6,
+      "unidades": [
+        {
+          "codigo": "7702535022054",
+          "nombre": "JUGO DEL VALLE FRUTAS CITRICAS X 400 ML",
+          "precio": 1900
+        }
+      ],
+      "nota": "Misma marca y medida (400 ML)."
+    },
+    {
+      "codigo": "P11",
+      "nombre": "PACA JUGO DEL VALLE X 1.5 ML X 12 UND",
+      "precio": 49700,
+      "unidadesPorPaca": 12,
+      "stockInicialPacas": 50,
+      "unidades": [
+        {
+          "codigo": "U21",
+          "nombre": "JUGO DEL VALLE X 1.5 L",
+          "precio": 4200,
+          "precioEstimado": true
+        }
+      ],
+      "nota": "Unidad creada (no existía en el listado). Precio estimado = precio de la paca ÷ unidades, redondeado hacia arriba a la centena."
+    },
+    {
+      "codigo": "P12",
+      "nombre": "PACA PONY MALTA X 200 ML X 30 UND",
+      "precio": 44000,
+      "unidadesPorPaca": 30,
+      "stockInicialPacas": 50,
+      "unidades": [
+        {
+          "codigo": "U22",
+          "nombre": "PONY MALTA X 200 ML",
+          "precio": 1600,
+          "precioEstimado": true
+        }
+      ],
+      "nota": "Unidad creada (no existía en el listado). Precio estimado = precio de la paca ÷ unidades, redondeado hacia arriba a la centena. Es el mismo producto que U23; se crearon dos referencias para mantener el cruce 1 a 1 (precio igual en ambas)."
+    },
+    {
+      "codigo": "P13",
+      "nombre": "PACA PULP 1.5 X 6",
+      "precio": 30300,
+      "unidadesPorPaca": 6,
+      "stockInicialPacas": 50,
+      "unidades": [
+        {
+          "codigo": "U17",
+          "nombre": "JUGO NECTAR PULP DURAZNO X 1.5 L",
+          "precio": 5900
+        }
+      ],
+      "nota": "Misma marca (Pulp) y medida (1.5 L)."
+    },
+    {
+      "codigo": "P14",
+      "nombre": "PACA SPEED MAX 330 ML X 12 UND",
+      "precio": 14200,
+      "unidadesPorPaca": 12,
+      "stockInicialPacas": 50,
+      "unidades": [
+        {
+          "codigo": "U19",
+          "nombre": "SPEED MAX X 400 ML",
+          "precio": 2500
+        }
+      ],
+      "cruceAproximado": true,
+      "nota": "No hay unidad de 330 ML; se cruzó por nombre con SPEED MAX X 400 ML (la medida no coincide)."
+    },
+    {
+      "codigo": "P15",
+      "nombre": "SIX PACK PONY MALTA 200 ML",
+      "precio": 9500,
+      "unidadesPorPaca": 6,
+      "stockInicialPacas": 50,
+      "unidades": [
+        {
+          "codigo": "U23",
+          "nombre": "PONY MALTA X 200 ML (UNIDAD DE SIX PACK)",
+          "precio": 1600,
+          "precioEstimado": true
+        }
+      ],
+      "nota": "Unidad creada (no existía en el listado). Precio estimado = precio de la paca ÷ unidades, redondeado hacia arriba a la centena. Es el mismo producto que U22; se crearon dos referencias para mantener el cruce 1 a 1 (precio igual en ambas)."
+    },
+    {
+      "codigo": "P16",
+      "nombre": "PACA AZUCAR BLANCO MAYAGUEZ X 2500 GR X 24 UND",
+      "precio": 256800,
+      "unidadesPorPaca": 24,
+      "stockInicialPacas": 50,
+      "unidades": [
+        {
+          "codigo": "U01",
+          "nombre": "AZUCAR BLANCO MAYAGUEZ X 2500 GR",
+          "precio": 10700
+        }
+      ],
+      "precioEstimado": true,
+      "nota": "Paca creada con 24 unidades. Precio estimado = precio de la unidad × 24."
+    },
+    {
+      "codigo": "P17",
+      "nombre": "PACA AZUCAR MAYAGUEZ BLANCA X 1000 GR X 24 UND",
+      "precio": 105600,
+      "unidadesPorPaca": 24,
+      "stockInicialPacas": 50,
+      "unidades": [
+        {
+          "codigo": "U02",
+          "nombre": "AZUCAR MAYAGUEZ BLANCA X 1000 GR",
+          "precio": 4400
+        }
+      ],
+      "precioEstimado": true,
+      "nota": "Paca creada con 24 unidades. Precio estimado = precio de la unidad × 24."
+    },
+    {
+      "codigo": "P18",
+      "nombre": "PACA BEBIDA PONY MALTA X 1 LT X 24 UND",
+      "precio": 96000,
+      "unidadesPorPaca": 24,
+      "stockInicialPacas": 50,
+      "unidades": [
+        {
+          "codigo": "U04",
+          "nombre": "BEBIDA PONY MALTA X 1 LT",
+          "precio": 4000
+        }
+      ],
+      "precioEstimado": true,
+      "nota": "Paca creada con 24 unidades. Precio estimado = precio de la unidad × 24."
+    },
+    {
+      "codigo": "P19",
+      "nombre": "PACA BIG COLA 1 LT X 24 UND",
+      "precio": 55200,
+      "unidadesPorPaca": 24,
+      "stockInicialPacas": 50,
+      "unidades": [
+        {
+          "codigo": "U05",
+          "nombre": "BIG COLA 1 LT",
+          "precio": 2300
+        }
+      ],
+      "precioEstimado": true,
+      "nota": "Paca creada con 24 unidades. Precio estimado = precio de la unidad × 24."
+    },
+    {
+      "codigo": "P20",
+      "nombre": "PACA COCA COLA X 1000 ML X 24 UND",
+      "precio": 115200,
+      "unidadesPorPaca": 24,
+      "stockInicialPacas": 50,
+      "unidades": [
+        {
+          "codigo": "U07",
+          "nombre": "COCA COLA X 1000 ML",
+          "precio": 4800
+        }
+      ],
+      "precioEstimado": true,
+      "nota": "Paca creada con 24 unidades. Precio estimado = precio de la unidad × 24."
+    },
+    {
+      "codigo": "P21",
+      "nombre": "PACA GASEOSA COCA COLA MAS NSPRITE X 3 LT X 24 UND",
+      "precio": 405600,
+      "unidadesPorPaca": 24,
+      "stockInicialPacas": 50,
+      "unidades": [
+        {
+          "codigo": "U10",
+          "nombre": "GASEOSA COCA COLA MAS NSPRITE X 3 LT",
+          "precio": 16900
+        }
+      ],
+      "precioEstimado": true,
+      "nota": "Paca creada con 24 unidades. Precio estimado = precio de la unidad × 24."
+    },
+    {
+      "codigo": "P22",
+      "nombre": "PACA GASEOSA COCA COLA SIN AZUCAR X 400 ML X 24 UND",
+      "precio": 72000,
+      "unidadesPorPaca": 24,
+      "stockInicialPacas": 50,
+      "unidades": [
+        {
+          "codigo": "U11",
+          "nombre": "GASEOSA COCA COLA SIN AZUCAR X 400 ML",
+          "precio": 3000
+        }
+      ],
+      "precioEstimado": true,
+      "nota": "Paca creada con 24 unidades. Precio estimado = precio de la unidad × 24."
+    },
+    {
+      "codigo": "P23",
+      "nombre": "PACA VINO MOSCATEL DEL VALLE CASA GRAJALES X 750 ML X 24 UND",
+      "precio": 540000,
+      "unidadesPorPaca": 24,
+      "stockInicialPacas": 50,
+      "unidades": [
+        {
+          "codigo": "U20",
+          "nombre": "VINO MOSCATEL DEL VALLE CASA GRAJALES X 750 ML",
+          "precio": 22500
+        }
+      ],
+      "precioEstimado": true,
+      "nota": "Paca creada con 24 unidades. Precio estimado = precio de la unidad × 24."
+    },
+    {
+      "codigo": "JUGOCIFRUTX400MLX12UND",
+      "nombre": "JUGO CIFRUT X 400 ML X 12 UND",
+      "precio": 12400,
+      "unidadesPorPaca": 12,
+      "stockInicialPacas": 50,
+      "unidades": [
+        {
+          "codigo": "7707244560347",
+          "nombre": "JUGO CIFRUT GRANADILLA PINA X 400 ML",
+          "precio": 1200
+        },
+        {
+          "codigo": "7708092371697",
+          "nombre": "JUGO CIFRUT MORA X 400 ML",
+          "precio": 1200
+        },
+        {
+          "codigo": "7707244560330",
+          "nombre": "JUGO CIFRUT NARANJA X 400 ML",
+          "precio": 1200
+        }
+      ]
+    },
+    {
+      "codigo": "300359",
+      "nombre": "CIFRUT X 250 ML X 15 UN",
+      "precio": 11900,
+      "unidadesPorPaca": 15,
+      "stockInicialPacas": 50,
+      "unidades": [
+        {
+          "codigo": "7707244561658",
+          "nombre": "JUGO CIFRUT MANDARINA - LIMON CAJA X 250 ML",
+          "precio": 1000
+        },
+        {
+          "codigo": "7707244567872",
+          "nombre": "JUGO CIFRUT MORA CAJA X 250 ML",
+          "precio": 900
+        },
+        {
+          "codigo": "7707244561665",
+          "nombre": "JUGO CIFRUT PINA - MARACUYA CAJA X 250 ML",
+          "precio": 800
+        }
+      ],
+      "cruceAproximado": true,
+      "nota": "Las unidades Cifrut de 250 ML se repartieron entre CIFRUT X 250 ML X 15 UN (las 'CAJA') y SIX PACK CIFRUT 250 ML (las demás). Es una suposición a partir del nombre: mueve las unidades en el JSON si no es así."
+    },
+    {
+      "codigo": "Six pack cifrut 250 ml",
+      "nombre": "SIX PACK CIFRUT 250 ML",
+      "precio": 4800,
+      "unidadesPorPaca": 6,
+      "stockInicialPacas": 50,
+      "unidades": [
+        {
+          "codigo": "7707244561825",
+          "nombre": "JUGO CIFRUT MORA X 250 ML",
+          "precio": 1000
+        },
+        {
+          "codigo": "7707244560538",
+          "nombre": "JUGO CIFRUT NARANJA X 250 ML",
+          "precio": 1000
+        },
+        {
+          "codigo": "7707244560521",
+          "nombre": "JUGO CIFRUT NARANJA MANDARINA Y LIMON X 250 ML",
+          "precio": 1000
+        }
+      ],
+      "cruceAproximado": true,
+      "nota": "Las unidades Cifrut de 250 ML se repartieron entre CIFRUT X 250 ML X 15 UN (las 'CAJA') y SIX PACK CIFRUT 250 ML (las demás). Es una suposición a partir del nombre: mueve las unidades en el JSON si no es así."
+    }
+  ]
+}
