@@ -19,37 +19,12 @@ type Producto = {
 type Paca = Producto & {
   unidadesPorPaca: number
   stockInicialPacas: number
-  /** unidades sueltas (sin paca cerrada) que hay al inicio; comparten inventario entre todos los sabores */
-  stockInicialUnidades?: number
   unidades: Producto[]
   cruceAproximado?: boolean
   nota?: string
-  /** entrada de recibo que creó este producto (solo existe durante la sesión) */
-  creadaEnLote?: number
 }
 
 type Database = { pacas: Paca[] }
-
-/** Existencia de una paca: pacas cerradas + unidades sueltas (un solo conjunto para todos sus sabores) */
-type Existencia = { pacas: number; sueltas: number }
-
-/**
- * Resultado de vender `cantidad` de una paca o de una unidad.
- * - Paca: sale de las pacas cerradas.
- * - Unidad: primero salen las sueltas; si no alcanzan, se abren las pacas necesarias.
- * Si el resultado trae `pacas < 0`, no había inventario suficiente.
- */
-const descontar = (
-  e: Existencia,
-  tipo: 'paca' | 'unidad',
-  cantidad: number,
-  unidadesPorPaca: number
-): Existencia => {
-  if (tipo === 'paca') return { pacas: e.pacas - cantidad, sueltas: e.sueltas }
-  if (cantidad <= e.sueltas) return { pacas: e.pacas, sueltas: e.sueltas - cantidad }
-  const abrir = Math.ceil((cantidad - e.sueltas) / unidadesPorPaca)
-  return { pacas: e.pacas - abrir, sueltas: e.sueltas + abrir * unidadesPorPaca - cantidad }
-}
 
 type CatalogItem = {
   tipo: 'paca' | 'unidad'
@@ -76,44 +51,58 @@ type SaleRecord = {
   lote?: number
 }
 
-/* Entrada de inventario leyendo un recibo con la API de Claude (ver server/app.ts) */
-
-type ReciboLinea = { cantidad: number; nombre: string; precioUnitario: number; total: number }
-
-type ReciboLeido = {
-  items: ReciboLinea[]
-  totalRecibo: number | null
-  advertencias: string[]
-}
-
-type EntradaLinea = {
-  key: number
-  nombre: string // como se leyó en el recibo
-  cantidad: string // cajas (editable)
-  precioUnitario: number
-  total: number
-  destino: string // código de la paca elegida, o NUEVA
-  unidadesPorPaca: string // solo para productos nuevos
-  precioVenta: string // solo para productos nuevos
-  incluir: boolean
-}
-
-type EntradaFila = EntradaLinea & { cant: number; error: string; avisos: string[] }
-
-type EntryRecord = {
+type StockEntry = {
   id: number
-  lote: number
   hora: string
   pacaCodigo: string
   nombre: string
-  cantidad: number // pacas
-  costo: number // precio de compra por paca
+  cantidadPacas: number
+  unidadesSueltas: number
+  unidadesPorPaca: number
   unidadesAgregadas: number
+  costoPaca: number // NaN si no vino en la factura
+  origen: 'factura' | 'manual'
+  lote: number
 }
 
-type EntryBatch = { lote: number; hora: string; lineas: number; pacas: number; costo: number }
+type InvoiceBatch = {
+  lote: number
+  hora: string
+  filas: number
+  pacas: number
+  unidades: number
+  costoTotal: number
+  pacasNuevas: string[] // códigos creados en este lote, por si se deshace
+}
 
-type ImportEstado ='ok' | 'sin_coincidencia' | 'ambiguo' | 'cantidad_invalida' | 'sin_inventario'
+type InvoiceDraftRow = {
+  id: number
+  nombreFactura: string
+  cantidadPacas: number
+  unidadesSueltas: number
+  costoPaca: number // NaN si no se leyó
+  /** 'omitir' | 'crear' | código de una paca existente */
+  accion: string
+  coincidencia?: 'alias' | 'ia' | 'nombre' | 'manual'
+  nuevoNombre: string
+  nuevoUnidadesPorPaca: number
+  nuevoPrecioVenta: number
+}
+
+type GeminiInvoiceResponse = {
+  totalCajasFactura?: number | null
+  totalFactura?: number | null
+  items?: Array<{
+    nombreFactura?: string
+    cantidadPacas?: number
+    unidadesSueltas?: number
+    costoPaca?: number | null
+    unidadesPorPacaEstimado?: number | null
+    pacaCodigoSugerido?: string | null
+  }>
+}
+
+type ImportEstado = 'ok' | 'sin_coincidencia' | 'ambiguo' | 'cantidad_invalida' | 'sin_inventario'
 
 type ImportRow = {
   fila: number
@@ -153,6 +142,16 @@ type ImportBatch = {
 
 // El archivo debe estar en la carpeta public/ del proyecto
 const DB_URL = '/inventario.json'
+const ALIAS_STORAGE_KEY = 'inventario_factura_aliases_v1'
+const GEMINI_KEY_STORAGE = 'inventario_gemini_api_key'
+
+// Modelos a intentar, en orden. Si Google retira uno, se prueba el siguiente.
+const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash']
+
+// Si usas Vite, puedes definir VITE_GEMINI_API_KEY en tu .env local
+const ENV_GEMINI_KEY =
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env
+    ?.VITE_GEMINI_API_KEY ?? ''
 
 const money = new Intl.NumberFormat('es-CO', {
   style: 'currency',
@@ -234,6 +233,284 @@ const parseDelimited = (text: string, delim: string): string[][] => {
   return rows.filter((r) => r.some((c) => c.trim() !== ''))
 }
 
+const readStorageJson = <T,>(key: string, fallback: T): T => {
+  try {
+    const raw = window.localStorage.getItem(key)
+    return raw ? (JSON.parse(raw) as T) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+const writeStorageJson = (key: string, value: unknown) => {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // ignorar si localStorage no está disponible
+  }
+}
+
+const readStorageText = (key: string): string => {
+  try {
+    return window.localStorage.getItem(key) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+const writeStorageText = (key: string, value: string) => {
+  try {
+    if (value) window.localStorage.setItem(key, value)
+    else window.localStorage.removeItem(key)
+  } catch {
+    // ignorar si localStorage no está disponible
+  }
+}
+
+/** Intenta inferir cuántas unidades trae una paca a partir del nombre (ej. "QUATRO X12" -> 12). */
+const guessUnitsPerPack = (nombre: string): number => {
+  const n = norm(nombre)
+  if (/six\s*pack/.test(n)) return 6
+  const m = n.match(/\b(?:x\s*(\d{1,2})|(\d{1,2})\s*(?:und|un|u))\b/)
+  const val = Number(m?.[1] ?? m?.[2] ?? 0)
+  return val >= 2 && val <= 60 ? val : 24
+}
+
+/** Normaliza palabras de producto para cruzar nombres de factura con el inventario. */
+const productTokens = (raw: string): string[] => {
+  const stop = new Set(['paca', 'de', 'x', 'un', 'und', 'unidades', 'cj', 'ml', 'l', 'lt', 'gr', 'g', '1'])
+  const unified = norm(raw)
+    .replace(/\b1500\s*ml\b/g, '1.5l')
+    .replace(/\b1\.5\s*(?:lt|l|ml)\b/g, '1.5l')
+    .replace(/\b1750\s*ml\b/g, '1.75l')
+    .replace(/\b1\.75\s*(?:lt|l|ml)\b/g, '1.75l')
+    .replace(/\b1000\s*ml\b/g, '1l')
+    .replace(/\b1\s*(?:lt|l)\b/g, '1l')
+    .replace(/\b3000\s*ml\b/g, '3l')
+    .replace(/\b3\s*(?:lt|l|litros)\b/g, '3l')
+    .replace(/(\d+)\s*(ml|gr)\b/g, '$1$2')
+    .replace(/[^a-z0-9.]+/g, ' ')
+  return Array.from(new Set(unified.split(/\s+/).filter((t) => t.length > 0 && !stop.has(t))))
+}
+
+/** Busca la mejor paca coincidente (primero alias guardado, luego sugerencia IA, luego similitud). */
+const findMatchingPaca = (
+  nombreFactura: string,
+  pacas: Paca[],
+  aliases: Record<string, string>,
+  codigoSugerido?: string | null
+): { paca?: Paca; coincidencia?: InvoiceDraftRow['coincidencia'] } => {
+  const byPacaCode = new Map(pacas.map((p) => [p.codigo, p]))
+  const aliasCode = aliases[normName(nombreFactura)]
+  if (aliasCode && byPacaCode.has(aliasCode)) {
+    return { paca: byPacaCode.get(aliasCode), coincidencia: 'alias' }
+  }
+  if (codigoSugerido && byPacaCode.has(codigoSugerido)) {
+    return { paca: byPacaCode.get(codigoSugerido), coincidencia: 'ia' }
+  }
+
+  const exact = pacas.find((p) => normName(p.nombre) === normName(nombreFactura))
+  if (exact) return { paca: exact, coincidencia: 'nombre' }
+
+  const fTokens = productTokens(nombreFactura)
+  if (fTokens.length === 0) return {}
+
+  let best: Paca | undefined
+  let bestScore = 0
+  for (const p of pacas) {
+    const pTokens = productTokens(p.nombre)
+    const pSet = new Set(pTokens)
+    const matches = fTokens.filter((t) => pSet.has(t)).length
+    if (matches < 2) continue
+    const union = new Set([...fTokens, ...pTokens]).size
+    const score = matches / union
+    if (score > bestScore) {
+      bestScore = score
+      best = p
+    }
+  }
+  return best && bestScore >= 0.5 ? { paca: best, coincidencia: 'nombre' } : {}
+}
+
+/** Genera el siguiente código Pxx o Uxx libre, continuando la numeración del JSON. */
+const nextUniqueCode = (prefix: 'P' | 'U', used: Set<string>): string => {
+  let max = 0
+  const re = new RegExp(`^${prefix}(\\d+)$`)
+  used.forEach((c) => {
+    const m = re.exec(c)
+    if (m) max = Math.max(max, Number(m[1]))
+  })
+  let n = max + 1
+  let code = `${prefix}${String(n).padStart(2, '0')}`
+  while (used.has(code)) {
+    n++
+    code = `${prefix}${String(n).padStart(2, '0')}`
+  }
+  used.add(code)
+  return code
+}
+
+/** Reduce la foto (máx. 1600 px) para enviarla rápido y nítida. */
+const resizeImageToBase64 = (file: File, maxDim = 1600): Promise<{ base64: string; mimeType: string }> =>
+  new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const img = new Image()
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height))
+        const w = Math.max(1, Math.round(img.width * scale))
+        const h = Math.max(1, Math.round(img.height * scale))
+        const canvas = document.createElement('canvas')
+        canvas.width = w
+        canvas.height = h
+        const ctx = canvas.getContext('2d')
+        if (!ctx) throw new Error('No se pudo procesar la imagen en el navegador.')
+        ctx.drawImage(img, 0, 0, w, h)
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.88)
+        resolve({ base64: dataUrl.split(',')[1] ?? '', mimeType: 'image/jpeg' })
+      } catch (err) {
+        reject(err)
+      } finally {
+        URL.revokeObjectURL(url)
+      }
+    }
+    img.onerror = () => {
+      URL.revokeObjectURL(url)
+      reject(new Error('No se pudo abrir la imagen seleccionada.'))
+    }
+    img.src = url
+  })
+
+/** Analiza la foto de la factura con Gemini (REST, sin librerías extra). */
+const analyzeInvoicePhotoWithGemini = async (
+  apiKey: string,
+  base64: string,
+  mimeType: string,
+  pacas: Paca[]
+): Promise<GeminiInvoiceResponse> => {
+  const catalogList = pacas
+    .map((p) => `- ${p.codigo} | ${p.nombre} (${p.unidadesPorPaca} und/paca)`)
+    .join('\n')
+
+  const prompt = `Eres un asistente que extrae entradas de inventario de una foto de factura, tirilla de pedido o nota escrita a mano de un proveedor en Colombia.
+
+INSTRUCCIONES IMPORTANTES:
+1. Si la tirilla tiene una sección superior llamada "CONSOLIDADO DE PEDIDO" (hasta "FIN CONSOLIDADO DE PEDIDO"), IGNÓRALA por completo para no duplicar productos. Lee únicamente el detalle de ítems que viene debajo.
+2. En el detalle, cada ítem suele venir en 2 líneas:
+   - Línea 1: cantidad (ej. "CANT. 4" o "C:4 U:0") y el nombre del producto (ej. "QUATRO X12 CJ*1*1500ml").
+   - Línea 2 (a veces en fondo negro con letras blancas): cantidad X $precioUnitario T $total (ej. "4 X $64000 T $256.000").
+   Si es una nota a mano, interpreta "Cant. N" como la cantidad de pacas.
+3. Ignora rayones, chulitos en esfero, arrugas o dedos.
+4. En Colombia el punto es separador de miles ($179.200 = 179200). Devuelve precios y cantidades como números enteros sin signos ni puntos.
+5. Si al pie aparece un resumen de cajas (ej. "Cajas - 19 Unidades - 0"), colócalo en "totalCajasFactura".
+6. Catálogo actual del negocio:
+${catalogList}
+   Asigna "pacaCodigoSugerido" SOLO si el producto corresponde realmente al mismo producto, marca y presentación del catálogo. Si NO está, devuelve null (no fuerces coincidencias).
+
+Responde ÚNICAMENTE con un JSON válido con esta forma exacta:
+{
+  "totalCajasFactura": number | null,
+  "totalFactura": number | null,
+  "items": [
+    {
+      "nombreFactura": "string",
+      "cantidadPacas": number,
+      "unidadesSueltas": number,
+      "costoPaca": number | null,
+      "unidadesPorPacaEstimado": number | null,
+      "pacaCodigoSugerido": "string | null"
+    }
+  ]
+}`
+
+  const body = JSON.stringify({
+    contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType, data: base64 } }] }],
+    generationConfig: { responseMimeType: 'application/json' },
+  })
+
+  let lastError = ''
+  for (const model of GEMINI_MODELS) {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey.trim() },
+        body,
+      }
+    )
+
+    const data = (await res.json().catch(() => ({}))) as {
+      error?: { message?: string }
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>
+    }
+
+    if (!res.ok) {
+      lastError = data.error?.message || `Error HTTP ${res.status} al consultar Gemini.`
+      // Si el modelo ya no existe o no está disponible, probar el siguiente
+      if (res.status === 404 || /no longer available|not found|not supported/i.test(lastError)) {
+        continue
+      }
+      throw new Error(lastError)
+    }
+
+    const parts = data.candidates?.[0]?.content?.parts ?? []
+    const rawText = parts
+      .filter((p) => !p.thought)
+      .map((p) => p.text ?? '')
+      .join('')
+    const cleaned = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()
+    if (!cleaned) throw new Error('La IA no devolvió datos legibles de la factura.')
+    return JSON.parse(cleaned) as GeminiInvoiceResponse
+  }
+
+  throw new Error(lastError || 'Ningún modelo de Gemini está disponible para esta API key.')
+}
+
+/** Alternativa sin API key: lee texto copiado de la factura (ej. con Google Lens). */
+const parseInvoiceRawText = (raw: string): GeminiInvoiceResponse => {
+  const afterConsolidado = /FIN\s+CONSOLIDADO/i.test(raw)
+    ? raw.slice(raw.search(/FIN\s+CONSOLIDADO/i))
+    : raw
+  const lines = afterConsolidado
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+
+  const cajasMatch = raw.match(/Cajas\s*[-:]\s*(\d+)/i)
+  const totalCajasFactura = cajasMatch ? Number(cajasMatch[1]) : null
+  const items: NonNullable<GeminiInvoiceResponse['items']> = []
+
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(
+      /^(?:CANT\.?\s*(\d+)|C\s*:\s*(\d+)(?:\s*U\s*:\s*(\d+))?)\s*[_\-.\s]+(.+)$/i
+    )
+    if (!m) continue
+    const cantidadPacas = Number(m[1] ?? m[2] ?? 0)
+    const unidadesSueltas = Number(m[3] ?? 0)
+    const nombreFactura = (m[4] ?? '').replace(/^[_\-.\s]+/, '').trim()
+    if (!nombreFactura) continue
+
+    let costoPaca: number | null = null
+    const priceMatch = (lines[i + 1] ?? '').match(/(\d+)\s*[xX]\s*\$?\s*([\d.,]+)/)
+    if (priceMatch) {
+      const parsed = parseNumber(priceMatch[2])
+      if (!Number.isNaN(parsed) && parsed > 0) costoPaca = parsed
+      i++
+    }
+
+    items.push({
+      nombreFactura,
+      cantidadPacas,
+      unidadesSueltas,
+      costoPaca,
+      unidadesPorPacaEstimado: guessUnitsPerPack(nombreFactura),
+      pacaCodigoSugerido: null,
+    })
+  }
+
+  return { totalCajasFactura, totalFactura: null, items }
+}
+
 // Nombres de columna aceptados en la primera fila de la tabla (sin tildes, en minúsculas)
 const HEADERS: Record<'cantidad' | 'codigo' | 'nombre' | 'precio' | 'venta', string[]> = {
   cantidad: ['cantidad', 'cant', 'cantidades', 'qty'],
@@ -250,35 +527,6 @@ const ESTADO_LABEL: Record<ImportEstado, { texto: string; clase: string }> = {
   cantidad_invalida: { texto: 'Cantidad inválida', clase: 'bg-red-100 text-red-800' },
   sin_inventario: { texto: 'Sin inventario', clase: 'bg-amber-100 text-amber-800' },
 }
-
-// Endpoint que lee el recibo con la API de Claude. En desarrollo apunta al servidor de server/
-// mediante un proxy de Vite (ver vite.config.ts) para no exponer la clave ni configurar CORS.
-const RECIBO_API_URL = '/api/leer-recibo'
-const MAX_SIDE = 1568 // lado mayor de la foto enviada: la API no aprovecha más resolución
-const NUEVA = '__nueva__'
-
-/** Reduce la foto a un JPEG de máximo MAX_SIDE px y la devuelve en base64 (sin el prefijo data:). */
-const fileToJpegBase64 = (file: File): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file)
-    const img = new Image()
-    img.onload = () => {
-      URL.revokeObjectURL(url)
-      const scale = Math.min(1, MAX_SIDE / Math.max(img.width, img.height))
-      const canvas = document.createElement('canvas')
-      canvas.width = Math.max(1, Math.round(img.width * scale))
-      canvas.height = Math.max(1, Math.round(img.height * scale))
-      const ctx = canvas.getContext('2d')
-      if (!ctx) return reject(new Error('El navegador no pudo procesar la imagen.'))
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-      resolve(canvas.toDataURL('image/jpeg', 0.85).split(',')[1] ?? '')
-    }
-    img.onerror = () => {
-      URL.revokeObjectURL(url)
-      reject(new Error('No se pudo abrir la imagen. Usa una foto JPG o PNG.'))
-    }
-    img.src = url
-  })
 
 const findDuplicateCodes = (db: Database): string[] => {
   const seen = new Set<string>()
@@ -302,11 +550,16 @@ const inputClass =
 
 export const Inventario = () => {
   const [db, setDb] = useState<Database | null>(null)
+  const initialDbRef = useRef<Database | null>(null)
   const [loadError, setLoadError] = useState('')
 
   const [records, setRecords] = useState<SaleRecord[]>([])
+  const [entries, setEntries] = useState<StockEntry[]>([])
   const nextId = useRef(1)
   const nextLote = useRef(1)
+  const nextEntryId = useRef(1)
+  const nextInvoiceLote = useRef(1)
+  const nextDraftRowId = useRef(1)
 
   const [query, setQuery] = useState('')
   const [selectedCode, setSelectedCode] = useState<string | null>(null)
@@ -316,24 +569,29 @@ export const Inventario = () => {
   const [error, setError] = useState('')
   const [showReport, setShowReport] = useState(false)
 
-  // Importación de informes (Google Sheets / CSV)
+  // Importación de informes de venta (Google Sheets / CSV)
   const [showImport, setShowImport] = useState(false)
   const [importText, setImportText] = useState('')
   const [importFileError, setImportFileError] = useState('')
   const [imports, setImports] = useState<ImportBatch[]>([])
 
-  // Entrada de inventario desde un recibo (foto) y productos creados a partir de él
-  const [showEntrada, setShowEntrada] = useState(false)
-  const [extraPacas, setExtraPacas] = useState<Paca[]>([])
-  const [entries, setEntries] = useState<EntryRecord[]>([])
-  const [entryBatches, setEntryBatches] = useState<EntryBatch[]>([])
-  const [lineas, setLineas] = useState<EntradaLinea[]>([])
-  const [totalRecibo, setTotalRecibo] = useState<number | null>(null)
-  const [advertencias, setAdvertencias] = useState<string[]>([])
-  const [fotoUrl, setFotoUrl] = useState('')
-  const [leyendo, setLeyendo] = useState(false)
-  const [entradaError, setEntradaError] = useState('')
-  const nextLinea = useRef(1)
+  // Ingreso de inventario (foto de factura / texto / manual)
+  const [showInvoice, setShowInvoice] = useState(false)
+  const [geminiKey, setGeminiKey] = useState(
+    () => ENV_GEMINI_KEY || readStorageText(GEMINI_KEY_STORAGE)
+  )
+  const [showApiConfig, setShowApiConfig] = useState(false)
+  const [aliases, setAliases] = useState<Record<string, string>>(() =>
+    readStorageJson<Record<string, string>>(ALIAS_STORAGE_KEY, {})
+  )
+  const [invoiceFile, setInvoiceFile] = useState<File | null>(null)
+  const [invoicePreviewUrl, setInvoicePreviewUrl] = useState('')
+  const [invoiceLoading, setInvoiceLoading] = useState(false)
+  const [invoiceError, setInvoiceError] = useState('')
+  const [invoiceRows, setInvoiceRows] = useState<InvoiceDraftRow[]>([])
+  const [invoiceExpectedCajas, setInvoiceExpectedCajas] = useState<number | null>(null)
+  const [invoiceRawText, setInvoiceRawText] = useState('')
+  const [invoiceBatches, setInvoiceBatches] = useState<InvoiceBatch[]>([])
 
   const searchRef = useRef<HTMLInputElement>(null)
   const qtyRef = useRef<HTMLInputElement>(null)
@@ -353,6 +611,7 @@ export const Inventario = () => {
         if (dup.length > 0) {
           setLoadError(`Hay códigos repetidos en ${DB_URL}: ${dup.join(', ')}.`)
         } else {
+          initialDbRef.current = data
           setDb(data)
         }
       })
@@ -364,15 +623,19 @@ export const Inventario = () => {
     }
   }, [])
 
-  /* ----------------------------- Derivados --------------------------- */
+  // Libera la vista previa de la foto anterior cuando cambia
+  useEffect(() => {
+    return () => {
+      if (invoicePreviewUrl) URL.revokeObjectURL(invoicePreviewUrl)
+    }
+  }, [invoicePreviewUrl])
 
-  // Pacas del JSON + las creadas desde recibos durante esta sesión
-  const allPacas = useMemo<Paca[]>(() => (db ? [...db.pacas, ...extraPacas] : []), [db, extraPacas])
-  const pacasByCode = useMemo(() => new Map(allPacas.map((p) => [p.codigo, p] as const)), [allPacas])
+  /* ----------------------------- Derivados --------------------------- */
 
   // Todos los productos vendibles (pacas y unidades) en una sola lista
   const catalog = useMemo<CatalogItem[]>(() => {
-    return allPacas.flatMap((p) => [
+    if (!db) return []
+    return db.pacas.flatMap((p) => [
       {
         tipo: 'paca' as const,
         codigo: p.codigo,
@@ -392,67 +655,72 @@ export const Inventario = () => {
         texto: norm(`${u.codigo} ${u.nombre}`),
       })),
     ])
-  }, [allPacas])
+  }, [db])
 
   const byCode = useMemo(() => new Map(catalog.map((c) => [c.codigo, c] as const)), [catalog])
+  const pacaByCode = useMemo(
+    () => new Map(db?.pacas.map((p) => [p.codigo, p] as const) ?? []),
+    [db]
+  )
+  const sortedPacas = useMemo(
+    () => (db ? [...db.pacas].sort((a, b) => a.nombre.localeCompare(b.nombre)) : []),
+    [db]
+  )
 
-  // Inventario inicial por paca: pacas cerradas + unidades sueltas
-  // (todas las unidades/sabores de una paca comparten el mismo inventario)
+  // Inventario inicial en unidades, por paca (todas sus unidades comparten el mismo inventario)
   const baseStock = useMemo(() => {
-    const base: Record<string, Existencia> = {}
-    allPacas.forEach((p) => {
-      base[p.codigo] = { pacas: p.stockInicialPacas, sueltas: p.stockInicialUnidades ?? 0 }
+    const base: Record<string, number> = {}
+    db?.pacas.forEach((p) => {
+      base[p.codigo] = p.stockInicialPacas * p.unidadesPorPaca
     })
     return base
-  }, [allPacas])
+  }, [db])
 
-  // Existencia actual = inicial + entradas de recibos - lo vendido en los registros
-  const existencia = useMemo(() => {
-    const left: Record<string, Existencia> = {}
-    Object.keys(baseStock).forEach((c) => {
-      left[c] = { ...baseStock[c] }
-    })
+  // Lo que ha entrado por facturas, por paca
+  const addedByPaca = useMemo(() => {
+    const map: Record<string, { pacas: number; unidades: number }> = {}
     entries.forEach((e) => {
-      const x = left[e.pacaCodigo] ?? { pacas: 0, sueltas: 0 }
-      left[e.pacaCodigo] = { pacas: x.pacas + e.cantidad, sueltas: x.sueltas }
+      const prev = map[e.pacaCodigo] ?? { pacas: 0, unidades: 0 }
+      map[e.pacaCodigo] = {
+        pacas: prev.pacas + e.cantidadPacas,
+        unidades: prev.unidades + e.unidadesAgregadas,
+      }
+    })
+    return map
+  }, [entries])
+
+  // Inventario actual = inicial + ingresos (facturas) - lo vendido en los registros
+  const stock = useMemo(() => {
+    const left = { ...baseStock }
+    entries.forEach((e) => {
+      left[e.pacaCodigo] = (left[e.pacaCodigo] ?? 0) + e.unidadesAgregadas
     })
     records.forEach((r) => {
-      const p = pacasByCode.get(r.pacaCodigo)
-      if (!p) return
-      left[r.pacaCodigo] = descontar(
-        left[r.pacaCodigo] ?? { pacas: 0, sueltas: 0 },
-        r.tipo,
-        r.cantidad,
-        p.unidadesPorPaca
-      )
+      left[r.pacaCodigo] = (left[r.pacaCodigo] ?? 0) - r.unidadesDescontadas
     })
     return left
-  }, [baseStock, entries, records, pacasByCode])
-
-  // Unidades totales por paca = pacas cerradas × unidades por paca + sueltas
-  const stock = useMemo(() => {
-    const total: Record<string, number> = {}
-    allPacas.forEach((p) => {
-      const e = existencia[p.codigo] ?? { pacas: 0, sueltas: 0 }
-      total[p.codigo] = e.pacas * p.unidadesPorPaca + e.sueltas
-    })
-    return total
-  }, [allPacas, existencia])
+  }, [baseStock, entries, records])
 
   const totals = useMemo(() => {
-    // Las pacas se venden completas: solo cuentan las pacas cerradas
-    const packs = allPacas.reduce((s, p) => s + (existencia[p.codigo]?.pacas ?? 0), 0)
-    const units = allPacas.reduce((s, p) => s + (stock[p.codigo] ?? 0), 0)
-    const entradasPacas = entries.reduce((s, e) => s + e.cantidad, 0)
-    const entradasUnidades = entries.reduce((s, e) => s + e.unidadesAgregadas, 0)
-    const initPacks = allPacas.reduce((s, p) => s + p.stockInicialPacas, 0) + entradasPacas
-    const initUnits =
-      allPacas.reduce(
-        (s, p) => s + p.stockInicialPacas * p.unidadesPorPaca + (p.stockInicialUnidades ?? 0),
-        0
-      ) + entradasUnidades
-    return { packs, units, initPacks, initUnits, entradasPacas }
-  }, [allPacas, existencia, stock, entries])
+    if (!db) {
+      return { packs: 0, units: 0, initPacks: 0, initUnits: 0, addedPacks: 0, addedUnits: 0, costoEntradas: 0 }
+    }
+    // Las pacas se venden completas: solo cuentan las pacas enteras que quedan
+    const packs = db.pacas.reduce(
+      (s, p) => s + Math.floor((stock[p.codigo] ?? 0) / p.unidadesPorPaca),
+      0
+    )
+    const units = db.pacas.reduce((s, p) => s + (stock[p.codigo] ?? 0), 0)
+    const initPacks = db.pacas.reduce((s, p) => s + p.stockInicialPacas, 0)
+    const initUnits = db.pacas.reduce((s, p) => s + (baseStock[p.codigo] ?? 0), 0)
+    const addedPacks = entries.reduce((s, e) => s + e.cantidadPacas, 0)
+    const addedUnits = entries.reduce((s, e) => s + e.unidadesAgregadas, 0)
+    const costoEntradas = entries.reduce(
+      (s, e) => s + (e.costoPaca > 0 ? e.cantidadPacas * e.costoPaca : 0),
+      0
+    )
+    return { packs, units, initPacks, initUnits, addedPacks, addedUnits, costoEntradas }
+  }, [db, stock, baseStock, entries])
 
   const report = useMemo(() => {
     const map = new Map<
@@ -487,7 +755,8 @@ export const Inventario = () => {
   const results = useMemo(() => {
     const q = query.trim()
     const tokens = norm(q).split(/\s+/).filter(Boolean)
-    const list = tokens.length === 0 ? catalog : catalog.filter((c) => tokens.every((t) => c.texto.includes(t)))
+    const list =
+      tokens.length === 0 ? catalog : catalog.filter((c) => tokens.every((t) => c.texto.includes(t)))
     return [...list].sort((a, b) => Number(b.codigo === q) - Number(a.codigo === q))
   }, [catalog, query])
 
@@ -507,7 +776,7 @@ export const Inventario = () => {
   // Revisión en vivo de la tabla pegada: qué filas se pueden importar y cuáles no
   const analysis = useMemo<ImportAnalysis>(() => {
     const vacio: ImportAnalysis = { error: '', rows: [], firma: '', repetidaDe: null }
-    const text = importText.replace(/^﻿/, '').replace(/^[\r\n]+/, '')
+    const text = importText.replace(/^\uFEFF/, '').replace(/^[\r\n]+/, '')
     if (text.trim() === '') return vacio
 
     const firstLine = text.split(/\r?\n/, 1)[0]
@@ -532,8 +801,7 @@ export const Inventario = () => {
     }
 
     const firma = normName(text)
-    // existencia que va quedando a medida que se aceptan filas
-    const left: Record<string, Existencia> = { ...existencia }
+    const left = { ...stock } // inventario que va quedando a medida que se aceptan filas
     const rows: ImportRow[] = []
 
     table.slice(1).forEach((cells) => {
@@ -575,13 +843,13 @@ export const Inventario = () => {
         if (!Number.isInteger(cantidad) || cantidad < 1) {
           estado = 'cantidad_invalida'
         } else {
-          unidadesDescontadas = item.tipo === 'paca' ? cantidad * item.paca.unidadesPorPaca : cantidad
-          const disponible = left[item.paca.codigo] ?? { pacas: 0, sueltas: 0 }
-          const resultado = descontar(disponible, item.tipo, cantidad, item.paca.unidadesPorPaca)
-          if (resultado.pacas < 0) {
+          unidadesDescontadas =
+            item.tipo === 'paca' ? cantidad * item.paca.unidadesPorPaca : cantidad
+          const disponible = left[item.paca.codigo] ?? 0
+          if (unidadesDescontadas > disponible) {
             estado = 'sin_inventario'
           } else {
-            left[item.paca.codigo] = resultado
+            left[item.paca.codigo] = disponible - unidadesDescontadas
           }
           if (precioHoja > 0 && precioHoja !== item.precio) {
             avisos.push(
@@ -614,7 +882,7 @@ export const Inventario = () => {
 
     const repetida = imports.find((b) => b.firma === firma)
     return { error: '', rows, firma, repetidaDe: repetida ? repetida.lote : null }
-  }, [importText, importLookup, existencia, imports])
+  }, [importText, importLookup, stock, imports])
 
   const importSummary = useMemo(() => {
     const listas = analysis.rows.filter((r) => r.estado === 'ok')
@@ -627,81 +895,45 @@ export const Inventario = () => {
     }
   }, [analysis])
 
-  // Revisión de las líneas leídas del recibo: qué falta o está mal antes de agregarlas
-  const entradaFilas = useMemo<EntradaFila[]>(
-    () =>
-      lineas.map((l) => {
-        const cant = Number(l.cantidad)
-        const cantidadValida = l.cantidad.trim() !== '' && Number.isInteger(cant) && cant >= 1
-        const avisos: string[] = []
-        let error = ''
-        if (l.incluir) {
-          if (!cantidadValida) {
-            error = 'Cantidad inválida'
-          } else if (l.destino === NUEVA) {
-            const upp = Number(l.unidadesPorPaca)
-            const pv = Number(l.precioVenta)
-            if (l.unidadesPorPaca.trim() === '' || !Number.isInteger(upp) || upp < 1) {
-              error = 'Indica cuántas unidades trae cada caja'
-            } else if (l.precioVenta.trim() === '' || !(pv > 0)) {
-              error = 'Indica el precio de venta de la caja'
-            }
-          } else if (!pacasByCode.has(l.destino)) {
-            error = 'Producto no encontrado'
-          }
-        }
-        if (cantidadValida && Math.abs(l.total - cant * l.precioUnitario) > 1) {
-          avisos.push(
-            `El total leído (${money.format(l.total)}) no coincide con cantidad × precio (${money.format(cant * l.precioUnitario)}).`
-          )
-        }
-        return { ...l, cant, error, avisos }
-      }),
-    [lineas, pacasByCode]
+  // Resumen en vivo de la factura por confirmar
+  const invoiceSummary = useMemo(() => {
+    let listas = 0
+    let pacasLeidas = 0
+    let pacasAAgregar = 0
+    let unidadesAAgregar = 0
+    let costoTotal = 0
+    let nuevas = 0
+
+    invoiceRows.forEach((r) => {
+      const cant = Number.isInteger(r.cantidadPacas) && r.cantidadPacas >= 0 ? r.cantidadPacas : 0
+      const sueltas =
+        Number.isInteger(r.unidadesSueltas) && r.unidadesSueltas >= 0 ? r.unidadesSueltas : 0
+      pacasLeidas += cant
+      if (r.accion === 'omitir' || (cant === 0 && sueltas === 0)) return
+
+      let undPorPaca = 0
+      if (r.accion === 'crear') {
+        if (!r.nuevoNombre.trim() || r.nuevoUnidadesPorPaca < 1) return
+        undPorPaca = r.nuevoUnidadesPorPaca
+        nuevas++
+      } else {
+        const paca = pacaByCode.get(r.accion)
+        if (!paca) return
+        undPorPaca = paca.unidadesPorPaca
+      }
+
+      listas++
+      pacasAAgregar += cant
+      unidadesAAgregar += cant * undPorPaca + sueltas
+      if (r.costoPaca > 0) costoTotal += cant * r.costoPaca
+    })
+
+    return { listas, pacasLeidas, pacasAAgregar, unidadesAAgregar, costoTotal, nuevas }
+  }, [invoiceRows, pacaByCode])
+
+  const hasNewPacas = Boolean(
+    db && initialDbRef.current && db.pacas.length > initialDbRef.current.pacas.length
   )
-
-  const entradaResumen = useMemo(() => {
-    const incluidas = entradaFilas.filter((f) => f.incluir)
-    const validas = incluidas.filter((f) => f.error === '')
-    const suma = validas.reduce((s, f) => s + f.cant * f.precioUnitario, 0)
-    return {
-      incluidas: incluidas.length,
-      conError: incluidas.length - validas.length,
-      pacas: incluidas.reduce((s, f) => s + (Number.isInteger(f.cant) && f.cant >= 1 ? f.cant : 0), 0),
-      suma,
-      cuadra: totalRecibo !== null && Math.abs(suma - totalRecibo) <= 1,
-    }
-  }, [entradaFilas, totalRecibo])
-
-  // Productos creados desde recibos, listos para pegar en inventario.json
-  const productosNuevosJson = useMemo(
-    () =>
-      JSON.stringify(
-        extraPacas.map((p) => ({
-          codigo: p.codigo,
-          nombre: p.nombre,
-          precio: p.precio,
-          precioEstimado: true,
-          unidadesPorPaca: p.unidadesPorPaca,
-          stockInicialPacas: entries
-            .filter((e) => e.pacaCodigo === p.codigo)
-            .reduce((s, e) => s + e.cantidad, 0),
-          stockInicialUnidades: 0,
-          nota: p.nota,
-          unidades: p.unidades,
-        })),
-        null,
-        2
-      ),
-    [extraPacas, entries]
-  )
-
-  // La miniatura de la foto es una URL temporal: se libera al cambiarla o al cerrar el componente
-  useEffect(() => {
-    return () => {
-      if (fotoUrl) URL.revokeObjectURL(fotoUrl)
-    }
-  }, [fotoUrl])
 
   const selected = selectedCode ? byCode.get(selectedCode) : undefined
   const qty = parseQty(qtyText)
@@ -714,9 +946,8 @@ export const Inventario = () => {
   /* ----------------------------- Acciones ---------------------------- */
 
   const describeStock = (p: Paca) => {
-    const e = existencia[p.codigo] ?? { pacas: 0, sueltas: 0 }
-    const sueltas = e.sueltas > 0 ? ` + ${num.format(e.sueltas)} sueltas` : ''
-    return `${num.format(e.pacas)} pacas${sueltas} (${num.format(stock[p.codigo] ?? 0)} und)`
+    const left = stock[p.codigo] ?? 0
+    return `${num.format(Math.floor(left / p.unidadesPorPaca))} pacas (${num.format(left)} und)`
   }
 
   const chooseItem = (item: CatalogItem) => {
@@ -753,13 +984,7 @@ export const Inventario = () => {
     }
 
     const unidadesDescontadas = selected.tipo === 'paca' ? qty * selected.paca.unidadesPorPaca : qty
-    const despues = descontar(
-      existencia[selected.paca.codigo] ?? { pacas: 0, sueltas: 0 },
-      selected.tipo,
-      qty,
-      selected.paca.unidadesPorPaca
-    )
-    if (despues.pacas < 0) {
+    if (unidadesDescontadas > (stock[selected.paca.codigo] ?? 0)) {
       return setError(
         `No hay suficiente inventario en "${selected.paca.nombre}". Disponible: ${describeStock(selected.paca)}.`
       )
@@ -842,184 +1067,311 @@ export const Inventario = () => {
       .catch(() => setImportFileError('No se pudo leer el archivo.'))
   }
 
-  /* ---- Entrada de inventario por recibo ---- */
+  /* ------------------- Acciones: Agregar por factura ----------------- */
 
-  const limpiarEntrada = () => {
-    setLineas([])
-    setTotalRecibo(null)
-    setAdvertencias([])
-    setEntradaError('')
-    setFotoUrl('')
+  const buildDraftRows = (parsed: GeminiInvoiceResponse): InvoiceDraftRow[] => {
+    if (!db) return []
+    return (parsed.items ?? []).map((it) => {
+      const nombreFactura = (it.nombreFactura ?? '').trim()
+      const cantidadPacas = Math.max(0, Math.round(Number(it.cantidadPacas) || 0))
+      const unidadesSueltas = Math.max(0, Math.round(Number(it.unidadesSueltas) || 0))
+      const costoPaca = Number(it.costoPaca) > 0 ? Math.round(Number(it.costoPaca)) : NaN
+      const { paca, coincidencia } = findMatchingPaca(
+        nombreFactura,
+        db.pacas,
+        aliases,
+        it.pacaCodigoSugerido
+      )
+      const undPorPaca =
+        it.unidadesPorPacaEstimado && it.unidadesPorPacaEstimado >= 2
+          ? Math.round(it.unidadesPorPacaEstimado)
+          : guessUnitsPerPack(nombreFactura)
+
+      return {
+        id: nextDraftRowId.current++,
+        nombreFactura,
+        cantidadPacas,
+        unidadesSueltas,
+        costoPaca,
+        accion: paca ? paca.codigo : 'omitir',
+        coincidencia,
+        nuevoNombre: nombreFactura || 'PACA NUEVA',
+        nuevoUnidadesPorPaca: undPorPaca,
+        nuevoPrecioVenta: Number.isNaN(costoPaca) ? 0 : costoPaca,
+      }
+    })
   }
 
-  const updateLinea = (key: number, cambios: Partial<EntradaLinea>) =>
-    setLineas((ls) => ls.map((l) => (l.key === key ? { ...l, ...cambios } : l)))
-
-  // Reduce la foto, la envía al servidor (que llama a la API de Claude) y arma la tabla de revisión
-  const onRecibo = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
-    limpiarEntrada()
-    setFotoUrl(URL.createObjectURL(file))
-    setLeyendo(true)
-    try {
-      const imagen = await fileToJpegBase64(file)
-      const res = await fetch(RECIBO_API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ imagen, tipo: 'image/jpeg' }),
-      })
-      const data = (await res.json().catch(() => null)) as (Partial<ReciboLeido> & { error?: string }) | null
-      if (!res.ok || !data) throw new Error(data?.error ?? `El servidor respondió ${res.status}.`)
-      const items = data.items ?? []
-      if (items.length === 0) {
-        throw new Error('No encontré líneas de detalle en la foto. Prueba con una foto más cercana y enfocada.')
-      }
-      // Si el nombre del recibo ya existe como paca, se agrega ahí; si no, se propone crearlo
-      const porNombre = new Map(allPacas.map((p) => [normName(p.nombre), p] as const))
-      setLineas(
-        items.map((it) => ({
-          key: nextLinea.current++,
-          nombre: it.nombre,
-          cantidad: String(it.cantidad),
-          precioUnitario: it.precioUnitario,
-          total: it.total,
-          destino: porNombre.get(normName(it.nombre))?.codigo ?? NUEVA,
-          unidadesPorPaca: '',
-          precioVenta: String(it.precioUnitario),
-          incluir: true,
-        }))
+  // Envía la foto guardada a la IA (se puede repetir con el botón "Leer foto con IA")
+  const analyzeInvoiceFile = async (file: File) => {
+    if (!db) return
+    if (!geminiKey.trim()) {
+      setShowApiConfig(true)
+      setInvoiceError(
+        'Ingresa tu API key de Gemini en el campo de arriba y luego pulsa «Leer foto con IA», o usa «Pegar texto de factura (Google Lens)».'
       )
-      setTotalRecibo(data.totalRecibo ?? null)
-      setAdvertencias(data.advertencias ?? [])
+      return
+    }
+    setInvoiceError('')
+    setInvoiceLoading(true)
+    try {
+      const { base64, mimeType } = await resizeImageToBase64(file)
+      const parsed = await analyzeInvoicePhotoWithGemini(geminiKey, base64, mimeType, db.pacas)
+      const draft = buildDraftRows(parsed)
+      if (draft.length === 0) {
+        setInvoiceError('No se encontraron productos en la foto. Intenta con mejor luz o más cerca.')
+      }
+      setInvoiceExpectedCajas(
+        typeof parsed.totalCajasFactura === 'number' ? parsed.totalCajasFactura : null
+      )
+      setInvoiceRows(draft)
     } catch (err) {
-      setEntradaError(
-        err instanceof TypeError
-          ? 'No se pudo conectar con el servidor de lectura de recibos. ¿Está encendido (npx tsx server/index.ts)?'
-          : err instanceof Error
-            ? err.message
-            : 'No se pudo leer el recibo.'
+      setInvoiceError(
+        err instanceof Error ? err.message : 'Ocurrió un error al analizar la foto de la factura.'
       )
     } finally {
-      setLeyendo(false)
+      setInvoiceLoading(false)
     }
   }
 
-  // Suma las cajas al inventario y crea los productos nuevos que hagan falta
-  const aplicarEntrada = () => {
-    const listas = entradaFilas.filter((f) => f.incluir)
-    if (listas.length === 0 || listas.some((f) => f.error !== '')) return
+  const onInvoicePhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file || !db) return
+    setInvoiceError('')
+    setInvoiceExpectedCajas(null)
+    setInvoiceRows([])
+    setInvoicePreviewUrl(URL.createObjectURL(file))
+    setInvoiceFile(file)
+    void analyzeInvoiceFile(file)
+  }
 
-    const lote = nextLote.current++
+  const parsePastedInvoice = () => {
+    if (!invoiceRawText.trim()) return
+    setInvoiceError('')
+    const parsed = parseInvoiceRawText(invoiceRawText)
+    const draft = buildDraftRows(parsed)
+    if (draft.length === 0) {
+      setInvoiceError(
+        'No pude detectar líneas con "CANT. N" o "C:N U:0". Verifica el texto pegado o agrega filas manualmente.'
+      )
+      return
+    }
+    setInvoiceExpectedCajas(
+      typeof parsed.totalCajasFactura === 'number' ? parsed.totalCajasFactura : null
+    )
+    setInvoiceRows(draft)
+  }
+
+  const addManualInvoiceRow = () => {
+    const firstPaca = sortedPacas[0]
+    setInvoiceError('')
+    setInvoiceRows((prev) => [
+      ...prev,
+      {
+        id: nextDraftRowId.current++,
+        nombreFactura: '',
+        cantidadPacas: 1,
+        unidadesSueltas: 0,
+        costoPaca: NaN,
+        accion: firstPaca ? firstPaca.codigo : 'crear',
+        coincidencia: 'manual',
+        nuevoNombre: '',
+        nuevoUnidadesPorPaca: 24,
+        nuevoPrecioVenta: 0,
+      },
+    ])
+  }
+
+  const updateInvoiceRow = (id: number, patch: Partial<InvoiceDraftRow>) => {
+    setInvoiceRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)))
+  }
+
+  const removeInvoiceRow = (id: number) => {
+    setInvoiceRows((prev) => prev.filter((r) => r.id !== id))
+  }
+
+  const clearInvoiceDraft = () => {
+    setInvoicePreviewUrl('')
+    setInvoiceFile(null)
+    setInvoiceRows([])
+    setInvoiceExpectedCajas(null)
+    setInvoiceRawText('')
+    setInvoiceError('')
+  }
+
+  const confirmInvoice = () => {
+    if (!db) return
+    const lote = nextInvoiceLote.current++
     const hora = new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })
 
-    const usados = new Set<string>()
-    allPacas.forEach((p) => {
-      usados.add(p.codigo)
-      p.unidades.forEach((u) => usados.add(u.codigo))
+    const usedCodes = new Set<string>()
+    db.pacas.forEach((p) => {
+      usedCodes.add(p.codigo)
+      p.unidades.forEach((u) => usedCodes.add(u.codigo))
     })
-    const unico = (base: string) => {
-      let codigo = base
-      let n = 2
-      while (usados.has(codigo)) codigo = `${base} (${n++})`
-      usados.add(codigo)
-      return codigo
+
+    const newPacas: Paca[] = []
+    const pacasNuevasCodes: string[] = []
+    const newEntries: StockEntry[] = []
+    const nextAliases = { ...aliases }
+
+    for (const row of invoiceRows) {
+      const cant = Number.isInteger(row.cantidadPacas) && row.cantidadPacas >= 0 ? row.cantidadPacas : 0
+      const sueltas =
+        Number.isInteger(row.unidadesSueltas) && row.unidadesSueltas >= 0 ? row.unidadesSueltas : 0
+      if (row.accion === 'omitir' || (cant === 0 && sueltas === 0)) continue
+
+      let targetPaca: Paca | undefined
+
+      if (row.accion === 'crear') {
+        const nombre = row.nuevoNombre.trim().toUpperCase()
+        const undPorPaca = Math.max(1, Math.round(row.nuevoUnidadesPorPaca || 1))
+        if (!nombre) continue
+        const precioPaca = Math.max(0, Math.round(row.nuevoPrecioVenta || 0))
+        // Mismo criterio de tu JSON: precio unidad = paca ÷ unidades, redondeado hacia arriba a la centena
+        const precioUnidad = precioPaca > 0 ? Math.ceil(precioPaca / undPorPaca / 100) * 100 : 0
+
+        const pacaCode = nextUniqueCode('P', usedCodes)
+        const unitCode = nextUniqueCode('U', usedCodes)
+
+        targetPaca = {
+          codigo: pacaCode,
+          nombre,
+          precio: precioPaca,
+          unidadesPorPaca: undPorPaca,
+          stockInicialPacas: 0, // el inventario llega por el ingreso de la factura
+          precioEstimado: precioPaca === 0,
+          nota: 'Creada desde factura de compra.',
+          unidades: [
+            {
+              codigo: unitCode,
+              nombre: `${nombre} (UNIDAD)`,
+              precio: precioUnidad,
+              precioEstimado: true,
+            },
+          ],
+        }
+        newPacas.push(targetPaca)
+        pacasNuevasCodes.push(pacaCode)
+      } else {
+        targetPaca = pacaByCode.get(row.accion)
+      }
+
+      if (!targetPaca) continue
+
+      const unidadesAgregadas = cant * targetPaca.unidadesPorPaca + sueltas
+      if (unidadesAgregadas <= 0) continue
+
+      // Recordar el nombre de la factura para la próxima vez
+      if (row.nombreFactura.trim()) {
+        nextAliases[normName(row.nombreFactura)] = targetPaca.codigo
+      }
+
+      newEntries.push({
+        id: nextEntryId.current++,
+        hora,
+        pacaCodigo: targetPaca.codigo,
+        nombre: targetPaca.nombre,
+        cantidadPacas: cant,
+        unidadesSueltas: sueltas,
+        unidadesPorPaca: targetPaca.unidadesPorPaca,
+        unidadesAgregadas,
+        costoPaca: row.costoPaca,
+        origen: row.nombreFactura.trim() ? 'factura' : 'manual',
+        lote,
+      })
     }
 
-    const creadas = new Map<string, Paca>()
-    const nuevas: EntryRecord[] = []
-    listas.forEach((f) => {
-      let paca: Paca | undefined
-      if (f.destino === NUEVA) {
-        const nombre = f.nombre.trim()
-        const clave = normName(nombre)
-        paca = creadas.get(clave)
-        if (!paca) {
-          const upp = Number(f.unidadesPorPaca)
-          const pv = Number(f.precioVenta)
-          paca = {
-            codigo: unico(nombre),
-            nombre,
-            precio: pv,
-            precioEstimado: true,
-            unidadesPorPaca: upp,
-            stockInicialPacas: 0,
-            nota: 'Creado desde un recibo. Verifica las unidades por caja y los precios.',
-            creadaEnLote: lote,
-            unidades: [
-              {
-                codigo: unico(`${nombre} UNIDAD`),
-                nombre: `${nombre} UNIDAD`,
-                precio: Math.ceil(pv / upp / 100) * 100,
-                precioEstimado: true,
-              },
-            ],
-          }
-          creadas.set(clave, paca)
-        }
-      } else {
-        paca = pacasByCode.get(f.destino)
-      }
-      if (!paca) return
-      nuevas.push({
-        id: nextId.current++,
-        lote,
-        hora,
-        pacaCodigo: paca.codigo,
-        nombre: paca.nombre,
-        cantidad: f.cant,
-        costo: f.precioUnitario,
-        unidadesAgregadas: f.cant * paca.unidadesPorPaca,
-      })
-    })
+    if (newEntries.length === 0) {
+      setInvoiceError('No hay filas válidas seleccionadas para agregar al inventario.')
+      return
+    }
 
-    if (creadas.size > 0) setExtraPacas((prev) => [...prev, ...Array.from(creadas.values())])
-    setEntries((prev) => [...prev, ...nuevas])
-    setEntryBatches((prev) => [
+    if (newPacas.length > 0) {
+      setDb((prev) => (prev ? { ...prev, pacas: [...prev.pacas, ...newPacas] } : prev))
+    }
+
+    setAliases(nextAliases)
+    writeStorageJson(ALIAS_STORAGE_KEY, nextAliases)
+    setEntries((prev) => [...prev, ...newEntries])
+    setInvoiceBatches((prev) => [
       ...prev,
       {
         lote,
         hora,
-        lineas: nuevas.length,
-        pacas: nuevas.reduce((s, x) => s + x.cantidad, 0),
-        costo: nuevas.reduce((s, x) => s + x.cantidad * x.costo, 0),
+        filas: newEntries.length,
+        pacas: newEntries.reduce((s, e) => s + e.cantidadPacas, 0),
+        unidades: newEntries.reduce((s, e) => s + e.unidadesAgregadas, 0),
+        costoTotal: newEntries.reduce(
+          (s, e) => s + (e.costoPaca > 0 ? e.cantidadPacas * e.costoPaca : 0),
+          0
+        ),
+        pacasNuevas: pacasNuevasCodes,
       },
     ])
-    limpiarEntrada()
+    clearInvoiceDraft()
   }
 
-  // Quita una entrada solo si el inventario que sumó no se ha vendido ni lo usa otra entrada
-  const undoEntrada = (lote: number) => {
-    const delta: Record<string, number> = {}
-    entries
-      .filter((x) => x.lote === lote)
-      .forEach((x) => {
-        delta[x.pacaCodigo] = (delta[x.pacaCodigo] ?? 0) + x.cantidad
-      })
-    // las pacas que sumó la entrada deben seguir cerradas para poder quitarlas
-    const sinInventario = Object.keys(delta).find((c) => (existencia[c]?.pacas ?? 0) - delta[c] < 0)
-    const creadasAqui = extraPacas.filter((p) => p.creadaEnLote === lote)
-    const enUso = creadasAqui.find(
-      (p) =>
-        entries.some((x) => x.lote !== lote && x.pacaCodigo === p.codigo) ||
-        records.some((r) => r.pacaCodigo === p.codigo)
-    )
-    const bloqueada = sinInventario ?? enUso?.codigo
-    if (bloqueada) {
-      setEntradaError(
-        `No se puede deshacer: el inventario de "${pacasByCode.get(bloqueada)?.nombre ?? bloqueada}" ya se vendió o lo usa otra entrada.`
-      )
-      return
+  const undoInvoiceBatch = (lote: number) => {
+    const batch = invoiceBatches.find((b) => b.lote === lote)
+    if (!batch) return
+
+    // Verificar que al quitar estas entradas el inventario no quede negativo
+    const toRemoveByPaca = new Map<string, number>()
+    entries.forEach((e) => {
+      if (e.lote !== lote) return
+      toRemoveByPaca.set(e.pacaCodigo, (toRemoveByPaca.get(e.pacaCodigo) ?? 0) + e.unidadesAgregadas)
+    })
+
+    for (const [pacaCodigo, unitsToRemove] of toRemoveByPaca.entries()) {
+      if ((stock[pacaCodigo] ?? 0) - unitsToRemove < 0) {
+        const paca = pacaByCode.get(pacaCodigo)
+        setInvoiceError(
+          `No se puede deshacer el ingreso #${lote} porque ya se vendieron unidades de "${paca?.nombre ?? pacaCodigo}". Quita primero esas ventas.`
+        )
+        return
+      }
     }
-    setEntradaError('')
-    setEntries((prev) => prev.filter((x) => x.lote !== lote))
-    setEntryBatches((prev) => prev.filter((b) => b.lote !== lote))
-    setExtraPacas((prev) => prev.filter((p) => p.creadaEnLote !== lote))
+
+    setInvoiceError('')
+    const remainingEntries = entries.filter((e) => e.lote !== lote)
+    setEntries(remainingEntries)
+    setInvoiceBatches((prev) => prev.filter((b) => b.lote !== lote))
+
+    // Quitar del catálogo las pacas creadas en este ingreso (si ya no se usan)
+    if (batch.pacasNuevas.length > 0) {
+      const removable = new Set(
+        batch.pacasNuevas.filter(
+          (code) =>
+            !records.some((r) => r.pacaCodigo === code) &&
+            !remainingEntries.some((e) => e.pacaCodigo === code)
+        )
+      )
+      if (removable.size > 0) {
+        setDb((prev) =>
+          prev ? { ...prev, pacas: prev.pacas.filter((p) => !removable.has(p.codigo)) } : prev
+        )
+      }
+    }
+  }
+
+  // Descarga el catálogo con las pacas nuevas para reemplazar public/inventario.json
+  const downloadUpdatedJson = () => {
+    if (!db) return
+    const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'inventario.json'
+    a.click()
+    URL.revokeObjectURL(url)
   }
 
   const resetAll = () => {
+    if (initialDbRef.current) setDb(initialDbRef.current)
     setRecords([])
+    setEntries([])
     setQuery('')
     setSelectedCode(null)
     setQtyText('1')
@@ -1028,10 +1380,8 @@ export const Inventario = () => {
     setImportText('')
     setImportFileError('')
     setImports([])
-    setExtraPacas([])
-    setEntries([])
-    setEntryBatches([])
-    limpiarEntrada()
+    setInvoiceBatches([])
+    clearInvoiceDraft()
   }
 
   /* ------------------------------ Estados ---------------------------- */
@@ -1077,19 +1427,19 @@ export const Inventario = () => {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
+              onClick={() => setShowInvoice((v) => !v)}
+              aria-expanded={showInvoice}
+              className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+            >
+              {showInvoice ? 'Ocultar ingreso' : '+ Agregar inventario (factura)'}
+            </button>
+            <button
+              type="button"
               onClick={() => setShowImport((v) => !v)}
               aria-expanded={showImport}
               className="rounded-md border border-emerald-600 bg-white px-4 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
             >
               {showImport ? 'Ocultar importación' : 'Importar informe'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowEntrada((v) => !v)}
-              aria-expanded={showEntrada}
-              className="rounded-md border border-amber-600 bg-white px-4 py-2 text-sm font-medium text-amber-700 hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600"
-            >
-              {showEntrada ? 'Ocultar entrada' : 'Entrada por recibo'}
             </button>
             <button
               type="button"
@@ -1108,7 +1458,427 @@ export const Inventario = () => {
           </div>
         </header>
 
-        {/* Importar informe */}
+        {/* Agregar inventario desde foto de factura */}
+        {showInvoice && (
+          <section
+            aria-label="Agregar inventario desde factura"
+            className="rounded-xl border border-t-4 border-stone-200 border-t-indigo-500 bg-white p-5"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold">Agregar inventario por foto de factura</h2>
+                <p className="mt-1 text-sm text-stone-600">
+                  Sube o toma la foto de la factura/tirilla de pedido. Se ignorará el bloque{' '}
+                  <strong>CONSOLIDADO DE PEDIDO</strong> y podrás revisar o asignar cada paca antes de
+                  sumarla al inventario.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowApiConfig((v) => !v)}
+                  className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50"
+                >
+                  {geminiKey ? 'API Key configurada ✓' : 'Configurar API Key (Gemini)'}
+                </button>
+                {hasNewPacas && (
+                  <button
+                    type="button"
+                    onClick={downloadUpdatedJson}
+                    className="rounded-md border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-800 hover:bg-indigo-100"
+                  >
+                    Descargar inventario.json
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {showApiConfig && (
+              <div className="mt-3 rounded-lg border border-stone-200 bg-stone-50 p-3 text-sm">
+                <label htmlFor="gemini-key" className="block font-medium text-stone-700">
+                  Gemini API Key (se guarda solo en este navegador)
+                </label>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <input
+                    id="gemini-key"
+                    type="password"
+                    autoComplete="off"
+                    placeholder="AIza..."
+                    value={geminiKey}
+                    onChange={(e) => {
+                      setGeminiKey(e.target.value)
+                      writeStorageText(GEMINI_KEY_STORAGE, e.target.value.trim())
+                      setInvoiceError('')
+                    }}
+                    className={`${inputClass} max-w-md font-mono text-xs`}
+                  />
+                  {geminiKey && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGeminiKey('')
+                        writeStorageText(GEMINI_KEY_STORAGE, '')
+                      }}
+                      className="text-xs text-red-700 hover:underline"
+                    >
+                      Borrar clave
+                    </button>
+                  )}
+                </div>
+                <p className="mt-1 text-xs text-stone-500">
+                  Crea una clave gratuita en aistudio.google.com/apikey o define{' '}
+                  <code>VITE_GEMINI_API_KEY</code> en tu archivo <code>.env</code>.
+                </p>
+              </div>
+            )}
+
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <label className="cursor-pointer rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">
+                <span>{invoiceLoading ? 'Leyendo factura…' : '📷 Subir / tomar foto de factura'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  disabled={invoiceLoading}
+                  onChange={onInvoicePhoto}
+                  className="hidden"
+                />
+              </label>
+
+              {invoiceFile && invoiceRows.length === 0 && (
+                <button
+                  type="button"
+                  onClick={() => analyzeInvoiceFile(invoiceFile)}
+                  disabled={invoiceLoading || !geminiKey.trim()}
+                  className="rounded-md border border-indigo-600 bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-800 hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {invoiceLoading ? 'Leyendo…' : '✨ Leer foto con IA'}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={addManualInvoiceRow}
+                className="rounded-md border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50"
+              >
+                + Agregar fila manual
+              </button>
+
+              {(invoiceRows.length > 0 || invoicePreviewUrl) && (
+                <button
+                  type="button"
+                  onClick={clearInvoiceDraft}
+                  className="text-sm text-stone-600 hover:underline"
+                >
+                  Limpiar
+                </button>
+              )}
+            </div>
+
+            {/* Alternativa sin API key: pegar texto copiado con Google Lens */}
+            <details className="mt-3 text-sm">
+              <summary className="cursor-pointer select-none text-xs font-medium text-stone-600 hover:text-stone-900">
+                ¿Sin API key? Pegar texto copiado de la factura (ej. con Google Lens)
+              </summary>
+              <div className="mt-2 space-y-2">
+                <textarea
+                  rows={4}
+                  value={invoiceRawText}
+                  onChange={(e) => setInvoiceRawText(e.target.value)}
+                  placeholder={
+                    'FIN CONSOLIDADO DE PEDIDO\nC:4 U:0 _______________ QUATRO X12 CJ*1*1500ml\n4 X $44800 T $179.200\nCANT. 4 _______________ AGUILA LATA CJ*1*330ml\n4 X $64000 T $256.000'
+                  }
+                  className={`${inputClass} font-mono text-xs`}
+                />
+                <button
+                  type="button"
+                  onClick={parsePastedInvoice}
+                  className="rounded-md border border-indigo-600 bg-white px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50"
+                >
+                  Leer texto pegado
+                </button>
+              </div>
+            </details>
+
+            {invoiceError && (
+              <p role="alert" className="mt-3 rounded-md bg-red-50 p-2.5 text-sm text-red-800">
+                {invoiceError}
+              </p>
+            )}
+
+            {invoiceLoading && (
+              <p className="mt-3 text-sm text-indigo-700">
+                Analizando la foto de la factura y cruzando con tu inventario…
+              </p>
+            )}
+
+            {(invoiceRows.length > 0 || invoicePreviewUrl) && !invoiceLoading && (
+              <div className="mt-4 grid gap-4 lg:grid-cols-[14rem_1fr]">
+                {invoicePreviewUrl && (
+                  <div className="rounded-lg border border-stone-200 bg-stone-50 p-2">
+                    <img
+                      src={invoicePreviewUrl}
+                      alt="Vista previa de la factura"
+                      className="max-h-96 w-full rounded object-contain"
+                    />
+                  </div>
+                )}
+
+                <div className={invoicePreviewUrl ? '' : 'lg:col-span-2'}>
+                  {invoiceRows.length > 0 && (
+                    <>
+                      <div
+                        aria-live="polite"
+                        className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"
+                      >
+                        <span className="font-medium">
+                          {invoiceSummary.listas} de {invoiceRows.length} filas listas para ingresar
+                        </span>
+                        <span className="text-stone-600">
+                          +{num.format(invoiceSummary.pacasAAgregar)} pacas (
+                          {num.format(invoiceSummary.unidadesAAgregar)} und)
+                          {invoiceSummary.costoTotal > 0
+                            ? ` · compra ${money.format(invoiceSummary.costoTotal)}`
+                            : ''}
+                        </span>
+                        {invoiceSummary.nuevas > 0 && (
+                          <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-xs font-medium text-indigo-800">
+                            {invoiceSummary.nuevas}{' '}
+                            {invoiceSummary.nuevas === 1 ? 'paca nueva' : 'pacas nuevas'}
+                          </span>
+                        )}
+                      </div>
+
+                      {invoiceExpectedCajas !== null && (
+                        <p
+                          className={`mt-2 rounded-md p-2 text-xs ${
+                            invoiceExpectedCajas === invoiceSummary.pacasLeidas
+                              ? 'bg-emerald-50 text-emerald-800'
+                              : 'bg-amber-50 text-amber-900'
+                          }`}
+                        >
+                          {invoiceExpectedCajas === invoiceSummary.pacasLeidas
+                            ? `Verificación OK: las líneas suman ${invoiceSummary.pacasLeidas} cajas (coincide con el total de la factura).`
+                            : `Ojo: la factura indica ${invoiceExpectedCajas} cajas, pero las líneas detectadas suman ${invoiceSummary.pacasLeidas}. Revisa si falta algún producto o ajusta las cantidades.`}
+                        </p>
+                      )}
+
+                      <div className="mt-3 max-h-96 overflow-auto rounded-lg border border-stone-200">
+                        <table className="w-full min-w-2xl text-left text-sm">
+                          <thead className="sticky top-0 bg-stone-50 text-stone-600">
+                            <tr>
+                              <th className="px-3 py-2 font-medium">En factura</th>
+                              <th className="w-24 px-3 py-2 text-right font-medium">Pacas</th>
+                              <th className="px-3 py-2 font-medium">Asignar en inventario</th>
+                              <th className="w-32 px-3 py-2 text-right font-medium">Costo/paca</th>
+                              <th className="w-12 px-2 py-2" />
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {invoiceRows.map((row) => {
+                              const paca = pacaByCode.get(row.accion)
+                              const undPorPaca =
+                                row.accion === 'crear' ? row.nuevoUnidadesPorPaca : paca?.unidadesPorPaca ?? 0
+                              const unidades = row.cantidadPacas * undPorPaca + row.unidadesSueltas
+                              return (
+                                <tr key={row.id} className="border-t border-stone-100 align-top">
+                                  <td className="px-3 py-2">
+                                    <div className="font-medium">
+                                      {row.nombreFactura || (
+                                        <span className="text-stone-400">Ingreso manual</span>
+                                      )}
+                                    </div>
+                                    {row.unidadesSueltas > 0 && (
+                                      <div className="text-xs text-stone-500">
+                                        +{row.unidadesSueltas} und sueltas
+                                      </div>
+                                    )}
+                                    {row.coincidencia &&
+                                      row.accion !== 'omitir' &&
+                                      row.accion !== 'crear' && (
+                                        <span className="mt-1 inline-block rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800">
+                                          Cruce por {row.coincidencia}
+                                        </span>
+                                      )}
+                                    {row.accion === 'omitir' && (
+                                      <span className="mt-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                                        No encontrado (elige una paca o créala)
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-2">
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      step={1}
+                                      aria-label="Cantidad de pacas"
+                                      value={row.cantidadPacas}
+                                      onChange={(e) =>
+                                        updateInvoiceRow(row.id, {
+                                          cantidadPacas: Math.max(0, Math.round(Number(e.target.value) || 0)),
+                                        })
+                                      }
+                                      className={`${inputClass} py-1 text-right tabular-nums`}
+                                    />
+                                    {unidades > 0 && (
+                                      <div className="mt-1 text-right text-[11px] text-stone-500">
+                                        +{num.format(unidades)} und
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-2">
+                                    <select
+                                      aria-label="Paca del inventario"
+                                      value={row.accion}
+                                      onChange={(e) =>
+                                        updateInvoiceRow(row.id, {
+                                          accion: e.target.value,
+                                          coincidencia: 'manual',
+                                        })
+                                      }
+                                      className={`${inputClass} py-1.5 text-xs`}
+                                    >
+                                      <option value="omitir">— Omitir esta fila —</option>
+                                      <option value="crear">+ Crear como paca nueva en el catálogo</option>
+                                      {sortedPacas.map((p) => (
+                                        <option key={p.codigo} value={p.codigo}>
+                                          {p.nombre} ({p.unidadesPorPaca} und)
+                                        </option>
+                                      ))}
+                                    </select>
+
+                                    {row.accion === 'crear' && (
+                                      <div className="mt-2 grid gap-2 rounded-md bg-indigo-50 p-2 text-xs sm:grid-cols-3">
+                                        <label className="block sm:col-span-3">
+                                          <span className="text-[11px] text-stone-600">
+                                            Nombre de la nueva paca
+                                          </span>
+                                          <input
+                                            type="text"
+                                            value={row.nuevoNombre}
+                                            onChange={(e) =>
+                                              updateInvoiceRow(row.id, { nuevoNombre: e.target.value })
+                                            }
+                                            className={`${inputClass} mt-0.5 py-1 text-xs`}
+                                          />
+                                        </label>
+                                        <label className="block">
+                                          <span className="text-[11px] text-stone-600">Und / paca</span>
+                                          <input
+                                            type="number"
+                                            min={1}
+                                            value={row.nuevoUnidadesPorPaca}
+                                            onChange={(e) =>
+                                              updateInvoiceRow(row.id, {
+                                                nuevoUnidadesPorPaca: Math.max(
+                                                  1,
+                                                  Math.round(Number(e.target.value) || 1)
+                                                ),
+                                              })
+                                            }
+                                            className={`${inputClass} mt-0.5 py-1 text-xs`}
+                                          />
+                                        </label>
+                                        <label className="block sm:col-span-2">
+                                          <span className="text-[11px] text-stone-600">
+                                            Precio de venta de la paca (COP)
+                                          </span>
+                                          <input
+                                            type="number"
+                                            min={0}
+                                            step={100}
+                                            value={row.nuevoPrecioVenta}
+                                            onChange={(e) =>
+                                              updateInvoiceRow(row.id, {
+                                                nuevoPrecioVenta: Math.max(0, Number(e.target.value) || 0),
+                                              })
+                                            }
+                                            className={`${inputClass} mt-0.5 py-1 text-xs`}
+                                          />
+                                        </label>
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-2">
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      step={100}
+                                      placeholder="Opcional"
+                                      aria-label="Costo por paca"
+                                      value={Number.isNaN(row.costoPaca) ? '' : row.costoPaca}
+                                      onChange={(e) =>
+                                        updateInvoiceRow(row.id, {
+                                          costoPaca:
+                                            e.target.value.trim() === ''
+                                              ? NaN
+                                              : Math.max(0, Number(e.target.value) || 0),
+                                        })
+                                      }
+                                      className={`${inputClass} py-1 text-right tabular-nums`}
+                                    />
+                                  </td>
+                                  <td className="px-2 py-2 text-right">
+                                    <button
+                                      type="button"
+                                      onClick={() => removeInvoiceRow(row.id)}
+                                      className="text-xs text-red-700 hover:underline"
+                                    >
+                                      Quitar
+                                    </button>
+                                  </td>
+                                </tr>
+                              )
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={confirmInvoice}
+                        disabled={invoiceSummary.listas === 0}
+                        className="mt-3 rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        Agregar {num.format(invoiceSummary.pacasAAgregar)}{' '}
+                        {invoiceSummary.pacasAAgregar === 1 ? 'paca' : 'pacas'} al inventario
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {invoiceBatches.length > 0 && (
+              <div className="mt-5 border-t border-stone-200 pt-4">
+                <h3 className="text-sm font-semibold">Ingresos de inventario realizados</h3>
+                <ul className="mt-2 space-y-1 text-sm">
+                  {invoiceBatches.map((b) => (
+                    <li key={b.lote} className="flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        Ingreso #{b.lote} · {b.hora} · +{num.format(b.pacas)} pacas (+
+                        {num.format(b.unidades)} und)
+                        {b.costoTotal > 0 ? ` · ${money.format(b.costoTotal)}` : ''}
+                        {b.pacasNuevas.length > 0
+                          ? ` · ${b.pacasNuevas.length} ${b.pacasNuevas.length === 1 ? 'paca nueva' : 'pacas nuevas'}`
+                          : ''}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => undoInvoiceBatch(b.lote)}
+                        className="text-red-700 hover:underline"
+                      >
+                        Deshacer ingreso
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Importar informe de ventas */}
         {showImport && (
           <section
             aria-label="Importar informe de ventas"
@@ -1116,10 +1886,10 @@ export const Inventario = () => {
           >
             <h2 className="text-lg font-semibold">Importar informe de ventas</h2>
             <p className="mt-1 text-sm text-stone-600">
-              En Google Sheets selecciona la tabla <strong>con la fila de encabezados</strong> (cantidad,
-              referencia, articulo, precio, venta), cópiala y pégala aquí, o sube el archivo descargado
-              como CSV. Cada fila se busca por código y, si no aparece, por nombre; las que coinciden se
-              descuentan del inventario como ventas.
+              En Google Sheets selecciona la tabla <strong>con la fila de encabezados</strong>{' '}
+              (cantidad, referencia, articulo, precio, venta), cópiala y pégala aquí, o sube el
+              archivo descargado como CSV. Cada fila se busca por código y, si no aparece, por
+              nombre; las que coinciden se descuentan del inventario como ventas.
             </p>
 
             <label htmlFor="importar" className="mt-4 block text-sm font-medium text-stone-700">
@@ -1168,10 +1938,7 @@ export const Inventario = () => {
 
             {analysis.rows.length > 0 && (
               <div className="mt-4">
-                <div
-                  aria-live="polite"
-                  className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"
-                >
+                <div aria-live="polite" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                   <span className="font-medium">
                     {importSummary.listas} de {analysis.rows.length} filas listas para importar
                   </span>
@@ -1194,7 +1961,7 @@ export const Inventario = () => {
                 )}
 
                 <div className="mt-3 max-h-96 overflow-auto rounded-lg border border-stone-200">
-                  <table className="w-full min-w-184 text-left text-xs">
+                  <table className="w-full min-w-xl text-left text-sm">
                     <thead className="sticky top-0 bg-stone-50 text-stone-600">
                       <tr>
                         <th className="px-3 py-2 font-medium">#</th>
@@ -1305,262 +2072,30 @@ export const Inventario = () => {
           </section>
         )}
 
-        {/* Entrada de inventario por recibo */}
-        {showEntrada && (
-          <section
-            aria-label="Entrada de inventario por recibo"
-            className="rounded-xl border border-t-4 border-stone-200 border-t-amber-500 bg-white p-5"
-          >
-            <h2 className="text-lg font-semibold">Entrada de inventario por recibo</h2>
-            <p className="mt-1 text-sm text-stone-600">
-              Sube una foto del recibo del pedido. Claude lee las líneas, tú revisas la tabla y, al
-              confirmar, las cajas se suman al inventario. Si un producto no está en el catálogo, se
-              crea con las unidades por caja que indiques.
-            </p>
-
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <input
-                type="file"
-                accept="image/*"
-                onChange={onRecibo}
-                disabled={leyendo}
-                aria-label="Subir foto del recibo"
-                className="text-sm file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-stone-300 file:bg-white file:px-3 file:py-2 file:text-sm file:font-medium file:text-stone-700 hover:file:bg-stone-50"
-              />
-              {leyendo && (
-                <span role="status" className="text-sm text-stone-600">
-                  Leyendo el recibo…
-                </span>
-              )}
-              {lineas.length > 0 && (
-                <button
-                  type="button"
-                  onClick={limpiarEntrada}
-                  className="text-sm text-stone-600 hover:underline"
-                >
-                  Descartar
-                </button>
-              )}
-            </div>
-            {entradaError && (
-              <p role="alert" className="mt-2 text-sm text-red-700">
-                {entradaError}
-              </p>
-            )}
-
-            {lineas.length > 0 && (
-              <div className="mt-4 grid gap-4 lg:grid-cols-[11rem_1fr]">
-                {fotoUrl && (
-                  <img
-                    src={fotoUrl}
-                    alt="Foto del recibo"
-                    className="max-h-72 w-full rounded-lg border border-stone-200 object-contain lg:max-h-112"
-                  />
-                )}
-                <div className="min-w-0">
-                  {advertencias.length > 0 && (
-                    <ul className="mb-3 list-disc rounded-md bg-amber-50 p-2 pl-6 text-sm text-amber-900">
-                      {advertencias.map((a) => (
-                        <li key={a}>{a}</li>
-                      ))}
-                    </ul>
-                  )}
-
-                  <div aria-live="polite" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                    <span className="font-medium">
-                      {entradaResumen.incluidas} de {lineas.length} líneas incluidas ·{' '}
-                      {num.format(entradaResumen.pacas)} cajas
-                    </span>
-                    {entradaResumen.conError === 0 &&
-                      totalRecibo !== null &&
-                      (entradaResumen.cuadra ? (
-                        <span className="text-emerald-700">
-                          ✓ La suma ({money.format(entradaResumen.suma)}) coincide con el total del recibo
-                        </span>
-                      ) : (
-                        <span className="text-amber-800">
-                          La suma ({money.format(entradaResumen.suma)}) no coincide con el total del recibo (
-                          {money.format(totalRecibo)}). Revisa cantidades y líneas.
-                        </span>
-                      ))}
-                    {totalRecibo === null && (
-                      <span className="text-stone-500">El total del recibo no se vio en la foto.</span>
-                    )}
-                  </div>
-
-                  <div className="mt-3 max-h-168 overflow-auto">
-                    <table className="w-full min-w-120 text-left text-sm">
-                      <thead className="sticky top-0 bg-stone-50 text-stone-600">
-                        <tr>
-                          <th className="px-3 py-2 font-medium">
-                            <span className="sr-only">Incluir</span>✓
-                          </th>
-                          <th className="px-3 py-2 font-medium">Cajas</th>
-                          <th className="px-3 py-2 font-medium">Producto del recibo</th>
-                          <th className="px-3 py-2 text-right font-medium">Precio caja</th>
-                          <th className="px-3 py-2 text-right font-medium">Total</th>
-                          <th className="px-3 py-2 font-medium">Se agrega a</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {entradaFilas.map((f) => (
-                          <tr
-                            key={f.key}
-                            className={`border-t border-stone-100 align-top ${f.incluir ? '' : 'opacity-50'}`}
-                          >
-                            <td className="px-3 py-1.5">
-                              <input
-                                type="checkbox"
-                                checked={f.incluir}
-                                onChange={(e) => updateLinea(f.key, { incluir: e.target.checked })}
-                                aria-label={`Incluir ${f.nombre}`}
-                              />
-                            </td>
-                            <td className="px-3 py-1.5">
-                              <input
-                                type="number"
-                                min={1}
-                                step={1}
-                                value={f.cantidad}
-                                onChange={(e) => updateLinea(f.key, { cantidad: e.target.value })}
-                                aria-label={`Cajas de ${f.nombre}`}
-                                className="w-16 rounded border border-stone-300 px-2 py-1 text-right tabular-nums"
-                              />
-                            </td>
-                            <td className="px-3 py-1.5 font-medium">{f.nombre}</td>
-                            <td className="px-3 py-1.5 text-right tabular-nums">
-                              {money.format(f.precioUnitario)}
-                            </td>
-                            <td className="px-3 py-1.5 text-right tabular-nums">{money.format(f.total)}</td>
-                            <td className="px-3 py-1.5">
-                              <select
-                                value={f.destino}
-                                onChange={(e) => updateLinea(f.key, { destino: e.target.value })}
-                                aria-label={`Destino de ${f.nombre}`}
-                                className="w-full rounded border border-stone-300 bg-white px-2 py-1"
-                              >
-                                <option value={NUEVA}>➕ Crear producto nuevo</option>
-                                {allPacas.map((p) => (
-                                  <option key={p.codigo} value={p.codigo}>
-                                    {p.nombre}
-                                  </option>
-                                ))}
-                              </select>
-                              {f.destino === NUEVA && f.incluir && (
-                                <div className="mt-1.5 grid grid-cols-2 gap-2">
-                                  <label className="text-[11px] text-stone-600">
-                                    Unidades por caja
-                                    <input
-                                      type="number"
-                                      min={1}
-                                      step={1}
-                                      value={f.unidadesPorPaca}
-                                      onChange={(e) => updateLinea(f.key, { unidadesPorPaca: e.target.value })}
-                                      className="mt-0.5 w-full rounded border border-stone-300 px-2 py-1 text-xs"
-                                    />
-                                  </label>
-                                  <label className="text-[11px] text-stone-600">
-                                    Precio venta caja
-                                    <input
-                                      type="number"
-                                      min={1}
-                                      value={f.precioVenta}
-                                      onChange={(e) => updateLinea(f.key, { precioVenta: e.target.value })}
-                                      className="mt-0.5 w-full rounded border border-stone-300 px-2 py-1 text-xs"
-                                    />
-                                  </label>
-                                </div>
-                              )}
-                              {f.error && (
-                                <div role="alert" className="mt-1 text-[11px] text-red-700">
-                                  {f.error}
-                                </div>
-                              )}
-                              {f.avisos.map((a) => (
-                                <div key={a} className="mt-1 text-[11px] text-amber-800">
-                                  {a}
-                                </div>
-                              ))}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={aplicarEntrada}
-                    disabled={entradaResumen.incluidas === 0 || entradaResumen.conError > 0}
-                    className="mt-3 rounded-md bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Agregar al inventario
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {entryBatches.length > 0 && (
-              <div className="mt-5 border-t border-stone-200 pt-4">
-                <h3 className="text-sm font-semibold">Entradas realizadas</h3>
-                <ul className="mt-2 space-y-1 text-sm">
-                  {entryBatches.map((b) => (
-                    <li key={b.lote} className="flex flex-wrap items-center justify-between gap-2">
-                      <span>
-                        #{b.lote} · {b.hora} · {b.lineas} {b.lineas === 1 ? 'línea' : 'líneas'} ·{' '}
-                        {num.format(b.pacas)} cajas · {money.format(b.costo)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => undoEntrada(b.lote)}
-                        className="text-red-700 hover:underline"
-                      >
-                        Deshacer entrada
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {extraPacas.length > 0 && (
-              <details className="mt-4 text-sm">
-                <summary className="cursor-pointer select-none font-medium text-stone-700">
-                  Productos nuevos creados ({extraPacas.length}): cómo guardarlos
-                </summary>
-                <p className="mt-2 text-xs text-stone-600">
-                  Estos productos solo existen mientras la página esté abierta. Para conservarlos, pega
-                  este JSON dentro de la lista <code>pacas</code> de <code>inventario.json</code>.
-                </p>
-                <pre className="mt-2 max-h-64 overflow-auto rounded-md bg-stone-50 p-3 text-[11px]">
-                  {productosNuevosJson}
-                </pre>
-                <button
-                  type="button"
-                  onClick={() => void navigator.clipboard?.writeText(productosNuevosJson)}
-                  className="mt-2 rounded-md border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50"
-                >
-                  Copiar JSON
-                </button>
-              </details>
-            )}
-          </section>
-        )}
-
         {/* Resumen */}
         <section aria-label="Resumen" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-xl border border-stone-200 bg-white p-5">
             <p className="text-sm font-medium text-stone-600">Inventario total en pacas</p>
             <p className="mt-2 text-4xl font-semibold tabular-nums">{num.format(totals.packs)}</p>
             <p className="mt-1 text-xs text-stone-500">
-              de {num.format(totals.initPacks)} pacas iniciales{entries.length > 0 ? ' + entradas' : ''}
+              de {num.format(totals.initPacks)} iniciales
+              {totals.addedPacks > 0 && (
+                <span className="ml-1 font-medium text-indigo-700">
+                  · +{num.format(totals.addedPacks)} ingresadas
+                </span>
+              )}
             </p>
           </div>
           <div className="rounded-xl border border-stone-200 bg-white p-5">
             <p className="text-sm font-medium text-stone-600">Unidades totales</p>
             <p className="mt-2 text-4xl font-semibold tabular-nums">{num.format(totals.units)}</p>
             <p className="mt-1 text-xs text-stone-500">
-              de {num.format(totals.initUnits)} unidades iniciales{entries.length > 0 ? ' + entradas' : ''}
+              de {num.format(totals.initUnits)} iniciales
+              {totals.addedUnits > 0 && (
+                <span className="ml-1 font-medium text-indigo-700">
+                  · +{num.format(totals.addedUnits)} ingresadas
+                </span>
+              )}
             </p>
           </div>
           <div className="rounded-xl border border-stone-200 bg-white p-5">
@@ -1573,6 +2108,11 @@ export const Inventario = () => {
           <div className="rounded-xl border border-stone-200 bg-white p-5">
             <p className="text-sm font-medium text-stone-600">Dinero total vendido</p>
             <p className="mt-2 text-3xl font-semibold tabular-nums">{money.format(report.dinero)}</p>
+            {totals.costoEntradas > 0 && (
+              <p className="mt-1 text-xs text-stone-500">
+                Compras ingresadas: {money.format(totals.costoEntradas)}
+              </p>
+            )}
           </div>
         </section>
 
@@ -1731,10 +2271,7 @@ export const Inventario = () => {
               </button>
             </section>
 
-            <section
-              aria-label="Registros de venta"
-              className="rounded-xl border border-stone-200 bg-white p-5"
-            >
+            <section aria-label="Registros de venta" className="rounded-xl border border-stone-200 bg-white p-5">
               <h2 className="text-lg font-semibold">Registros</h2>
               {records.length === 0 ? (
                 <p className="mt-2 text-sm text-stone-500">Aún no hay ventas registradas.</p>
@@ -1779,7 +2316,7 @@ export const Inventario = () => {
           >
             <h2 className="text-lg font-semibold">Inventario por paca</h2>
             <p className="text-xs text-stone-500">
-              Se actualiza con cada registro. Abre una paca para ver sus unidades.
+              Se actualiza con cada venta o factura ingresada. Abre una paca para ver sus unidades.
             </p>
 
             <div className="mt-3 max-h-168 overflow-auto">
@@ -1792,13 +2329,20 @@ export const Inventario = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {allPacas.map((p) => {
-                    const e = existencia[p.codigo] ?? { pacas: 0, sueltas: 0 }
+                  {db.pacas.map((p) => {
                     const left = stock[p.codigo] ?? 0
+                    const added = addedByPaca[p.codigo]
                     return (
                       <tr key={p.codigo} className="border-b border-stone-100 align-top">
                         <td className="py-2 pr-3">
-                          <div className="font-medium">{p.nombre}</div>
+                          <div className="flex flex-wrap items-center gap-2 font-medium">
+                            <span>{p.nombre}</span>
+                            {added && added.unidades > 0 && (
+                              <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-medium text-indigo-800">
+                                +{num.format(added.pacas)} pacas
+                              </span>
+                            )}
+                          </div>
                           <div className="text-xs text-stone-500">
                             {p.codigo} · {p.unidadesPorPaca} und por paca
                             {p.cruceAproximado && (
@@ -1827,10 +2371,7 @@ export const Inventario = () => {
                           </details>
                         </td>
                         <td className="py-2 pr-3 text-right tabular-nums">
-                          {num.format(e.pacas)}
-                          {e.sueltas > 0 && (
-                            <div className="text-xs text-stone-500">+ {num.format(e.sueltas)} sueltas</div>
-                          )}
+                          {num.format(Math.floor(left / p.unidadesPorPaca))}
                         </td>
                         <td className="py-2 text-right tabular-nums">{num.format(left)}</td>
                       </tr>
@@ -1844,10 +2385,7 @@ export const Inventario = () => {
 
         {/* Informe */}
         {showReport && (
-          <section
-            aria-label="Informe de ventas"
-            className="rounded-xl border border-stone-300 bg-white p-5"
-          >
+          <section aria-label="Informe de ventas" className="rounded-xl border border-stone-300 bg-white p-5">
             <h2 className="text-lg font-semibold">Informe de ventas</h2>
 
             {report.rows.length === 0 ? (
@@ -1888,17 +2426,21 @@ export const Inventario = () => {
               </div>
             )}
 
-            <dl className="mt-5 grid gap-3 text-sm sm:grid-cols-4">
+            <dl className="mt-5 grid gap-3 text-sm sm:grid-cols-5">
               <div className="rounded-lg bg-stone-50 p-3">
                 <dt className="text-stone-600">Pacas vendidas</dt>
-                <dd className="mt-1 text-lg font-semibold tabular-nums">
-                  {num.format(report.pacasVendidas)}
-                </dd>
+                <dd className="mt-1 text-lg font-semibold tabular-nums">{num.format(report.pacasVendidas)}</dd>
               </div>
               <div className="rounded-lg bg-stone-50 p-3">
                 <dt className="text-stone-600">Unidades vendidas</dt>
                 <dd className="mt-1 text-lg font-semibold tabular-nums">
                   {num.format(report.unidadesVendidas)}
+                </dd>
+              </div>
+              <div className="rounded-lg bg-indigo-50 p-3">
+                <dt className="text-indigo-800">Pacas ingresadas</dt>
+                <dd className="mt-1 text-lg font-semibold tabular-nums text-indigo-950">
+                  +{num.format(totals.addedPacks)}
                 </dd>
               </div>
               <div className="rounded-lg bg-stone-50 p-3">
@@ -1911,16 +2453,9 @@ export const Inventario = () => {
               </div>
             </dl>
             <p className="mt-3 text-xs text-stone-500">
-              Unidades descontadas del inventario (pacas × unidades por paca + unidades sueltas):{' '}
-              {num.format(report.unidadesDescontadas)}
+              Unidades descontadas por ventas: {num.format(report.unidadesDescontadas)} · Unidades
+              ingresadas por facturas: {num.format(totals.addedUnits)}
             </p>
-            {entryBatches.length > 0 && (
-              <p className="mt-1 text-xs text-stone-500">
-                Entradas de inventario: {num.format(totals.entradasPacas)} pacas (
-                {money.format(entryBatches.reduce((s, b) => s + b.costo, 0))} en compras) en{' '}
-                {entryBatches.length} {entryBatches.length === 1 ? 'recibo' : 'recibos'}.
-              </p>
-            )}
           </section>
         )}
       </div>
