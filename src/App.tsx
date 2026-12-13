@@ -2,15 +2,8 @@
 
 import { Inventario } from "./components/Inventario"
 
-
 function App() {
-
-  return (
-    <>
-      {/* <ProductDecisionDashboard/> */}
-      <Inventario/>
-    </>
-  )
+  return <Inventario />
 }
 
 export default App
