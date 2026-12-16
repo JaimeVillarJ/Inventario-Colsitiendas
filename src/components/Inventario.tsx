@@ -550,7 +550,8 @@ const inputClass =
 
 export const Inventario = () => {
   const [db, setDb] = useState<Database | null>(null)
-  const initialDbRef = useRef<Database | null>(null)
+  const [initialDb, setInitialDb] = useState<Database | null>(null)
+
   const [loadError, setLoadError] = useState('')
 
   const [records, setRecords] = useState<SaleRecord[]>([])
@@ -611,7 +612,7 @@ export const Inventario = () => {
         if (dup.length > 0) {
           setLoadError(`Hay códigos repetidos en ${DB_URL}: ${dup.join(', ')}.`)
         } else {
-          initialDbRef.current = data
+          setInitialDb(data)
           setDb(data)
         }
       })
@@ -911,7 +912,7 @@ export const Inventario = () => {
       pacasLeidas += cant
       if (r.accion === 'omitir' || (cant === 0 && sueltas === 0)) return
 
-      let undPorPaca = 0
+      let undPorPaca: number
       if (r.accion === 'crear') {
         if (!r.nuevoNombre.trim() || r.nuevoUnidadesPorPaca < 1) return
         undPorPaca = r.nuevoUnidadesPorPaca
@@ -932,7 +933,7 @@ export const Inventario = () => {
   }, [invoiceRows, pacaByCode])
 
   const hasNewPacas = Boolean(
-    db && initialDbRef.current && db.pacas.length > initialDbRef.current.pacas.length
+    db && initialDb && db.pacas.length > initialDb.pacas.length
   )
 
   const selected = selectedCode ? byCode.get(selectedCode) : undefined
@@ -1369,7 +1370,7 @@ export const Inventario = () => {
   }
 
   const resetAll = () => {
-    if (initialDbRef.current) setDb(initialDbRef.current)
+    if (initialDb) setDb(initialDb)
     setRecords([])
     setEntries([])
     setQuery('')

@@ -1,5 +1,4 @@
-﻿import { useMemo, useState } from "react";
-import defaultProductsData from "../../db.json";
+import { useMemo, useState } from "react";
 import type { ProductoData } from "../../types/dashboard";
 
 export interface VentaMensualPeriodo {
@@ -16,7 +15,7 @@ export interface ProductoConPeriodo extends Omit<ProductoData, "ventasMensuales"
 }
 
 interface ProductDecisionDashboardProps {
-  productos?: ProductoConPeriodo[];
+  productos: ProductoConPeriodo[];
 }
 
 /* ------------------------------------------------------------------ */
@@ -225,15 +224,14 @@ const Donut = ({ data, centro, subcentro, formatoValor = (v) => num.format(Math.
   const circunferencia = 2 * Math.PI * radio;
   const total = data.reduce((a, d) => a + d.value, 0);
 
-  let acumulado = 0;
   const arcos = data
     .filter((d) => d.value > 0)
-    .map((d) => {
+    .reduce<{ arcos: Array<Slice & { largo: number; desfase: number }>; acumulado: number }>((acc, d) => {
       const largo = (d.value / total) * circunferencia;
-      const arco = { ...d, largo, desfase: acumulado };
-      acumulado += largo;
-      return arco;
-    });
+      const arco = { ...d, largo, desfase: acc.acumulado };
+      return { arcos: [...acc.arcos, arco], acumulado: acc.acumulado + largo };
+    }, { arcos: [], acumulado: 0 })
+    .arcos;
 
   return (
     <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center">
@@ -303,7 +301,7 @@ const Panel = ({
 /* Componente principal                                                */
 /* ------------------------------------------------------------------ */
 export const ProductDecisionDashboard = ({
-  productos = defaultProductsData as ProductoConPeriodo[],
+  productos,
 }: ProductDecisionDashboardProps) => {
   const primerMesDisponible = productos[0]?.ventasMensuales[0]?.mes ?? TODOS;
 

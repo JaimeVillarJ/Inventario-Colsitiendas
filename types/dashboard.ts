@@ -18,6 +18,7 @@ export interface FestividadComercial {
 }
 
 export interface ProductoData {
+  id?: string;
   nombre: string;
   categoria: string;
   stockActual: number;
