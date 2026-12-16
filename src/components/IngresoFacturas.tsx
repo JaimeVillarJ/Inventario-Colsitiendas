@@ -4,6 +4,7 @@ import type {
   InvoiceBatch,
   InvoiceDraftRow,
   Paca,
+  StockEntry,
 } from '../types/Inventario'
 import {
   analyzeInvoicePhotoWithGemini,
@@ -25,6 +26,7 @@ type IngresoFacturaProps = {
   sortedPacas: Paca[]
   pacaByCode: Map<string, Paca>
   aliases: Record<string, string>
+  entries: StockEntry[]
   invoiceBatches: InvoiceBatch[]
   hasNewPacas: boolean
   onConfirmInvoice: (rows: InvoiceDraftRow[]) => Promise<string | null> | string | null
@@ -37,6 +39,7 @@ export const IngresoFactura = ({
   sortedPacas,
   pacaByCode,
   aliases,
+  entries,
   invoiceBatches,
   hasNewPacas,
   onConfirmInvoice,
@@ -64,6 +67,16 @@ export const IngresoFactura = ({
       if (invoicePreviewUrl) URL.revokeObjectURL(invoicePreviewUrl)
     }
   }, [invoicePreviewUrl])
+
+  const entriesByLote = useMemo(() => {
+    const map = new Map<number, StockEntry[]>()
+    entries.forEach((e) => {
+      const list = map.get(e.lote) ?? []
+      list.push(e)
+      map.set(e.lote, list)
+    })
+    return map
+  }, [entries])
 
   // Resumen en vivo de la factura por confirmar
   const invoiceSummary = useMemo(() => {
@@ -659,26 +672,93 @@ export const IngresoFactura = ({
       {invoiceBatches.length > 0 && (
         <div className="mt-5 border-t border-stone-200 pt-4">
           <h3 className="text-sm font-semibold">Ingresos de inventario realizados</h3>
-          <ul className="mt-2 space-y-1 text-sm">
-            {invoiceBatches.map((b) => (
-              <li key={b.lote} className="flex flex-wrap items-center justify-between gap-2">
-                <span>
-                  Ingreso #{b.lote} · {b.hora} · +{num.format(b.pacas)} pacas (+
-                  {num.format(b.unidades)} und)
-                  {b.costoTotal > 0 ? ` · ${money.format(b.costoTotal)}` : ''}
-                  {b.pacasNuevas.length > 0
-                    ? ` · ${b.pacasNuevas.length} ${b.pacasNuevas.length === 1 ? 'paca nueva' : 'pacas nuevas'}`
-                    : ''}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleUndo(b.lote)}
-                  className="text-red-700 hover:underline"
+          <ul className="mt-3 space-y-3 text-sm">
+            {[...invoiceBatches].reverse().map((b) => {
+              const items = entriesByLote.get(b.lote) ?? []
+              return (
+                <li
+                  key={b.lote}
+                  className="rounded-lg border border-stone-200 bg-stone-50/70 p-3"
                 >
-                  Deshacer ingreso
-                </button>
-              </li>
-            ))}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="font-semibold text-stone-900">Ingreso #{b.lote}</span>
+                      <span className="text-xs text-stone-500">· {b.hora}</span>
+                      <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-xs font-medium text-indigo-800">
+                        +{num.format(b.pacas)} {b.pacas === 1 ? 'paca' : 'pacas'} (+
+                        {num.format(b.unidades)} und)
+                      </span>
+                      {b.costoTotal > 0 && (
+                        <span className="text-xs font-medium text-stone-700 tabular-nums">
+                          · {money.format(b.costoTotal)}
+                        </span>
+                      )}
+                      {b.pacasNuevas.length > 0 && (
+                        <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] font-medium text-emerald-800">
+                          {b.pacasNuevas.length}{' '}
+                          {b.pacasNuevas.length === 1 ? 'paca nueva' : 'pacas nuevas'}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={savingInvoice}
+                      onClick={() => void handleUndo(b.lote)}
+                      className="text-xs font-medium text-red-700 hover:underline disabled:opacity-50"
+                    >
+                      Deshacer ingreso
+                    </button>
+                  </div>
+
+                  {items.length > 0 && (
+                    <ul className="mt-2 divide-y divide-stone-200/80 rounded-md border border-stone-200 bg-white">
+                      {items.map((e) => {
+                        const qtyParts: string[] = []
+                        if (e.cantidadPacas > 0) {
+                          qtyParts.push(
+                            `+${num.format(e.cantidadPacas)} ${e.cantidadPacas === 1 ? 'paca' : 'pacas'}`
+                          )
+                        }
+                        if (e.unidadesSueltas > 0) {
+                          qtyParts.push(
+                            `+${num.format(e.unidadesSueltas)} und ${e.unidadesSueltas === 1 ? 'suelta' : 'sueltas'}`
+                          )
+                        }
+                        return (
+                          <li
+                            key={e.id}
+                            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <span className="font-medium text-stone-900">{e.nombre}</span>
+                              <span className="ml-1.5 text-stone-400">· {e.pacaCodigo}</span>
+                              {b.pacasNuevas.includes(e.pacaCodigo) && (
+                                <span className="ml-1.5 rounded bg-emerald-100 px-1 py-0.5 text-[10px] font-medium text-emerald-800">
+                                  Nueva
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2 tabular-nums">
+                              <span className="font-semibold text-indigo-800">
+                                {qtyParts.join(' · ')}
+                              </span>
+                              <span className="text-stone-500">
+                                (+{num.format(e.unidadesAgregadas)} und)
+                              </span>
+                              {e.costoPaca > 0 && e.cantidadPacas > 0 && (
+                                <span className="text-stone-600">
+                                  · {money.format(e.cantidadPacas * e.costoPaca)}
+                                </span>
+                              )}
+                            </div>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         </div>
       )}

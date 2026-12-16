@@ -640,6 +640,7 @@ export const App = () => {
               sortedPacas={sortedPacas}
               pacaByCode={pacaByCode}
               aliases={aliases}
+              entries={entries}
               invoiceBatches={invoiceBatches}
               hasNewPacas={hasNewPacas}
               onConfirmInvoice={handleConfirmInvoice}
