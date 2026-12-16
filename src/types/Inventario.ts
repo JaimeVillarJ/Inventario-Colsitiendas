@@ -50,6 +50,8 @@ export type SaleRecord = {
   origen?: 'manual' | 'importado'
   /** número de la importación, para poder deshacerla completa */
   lote?: number
+  /** fecha/hora ISO de creación en Supabase */
+  creadoEn?: string
 }
 
 export type StockEntry = {
@@ -64,6 +66,8 @@ export type StockEntry = {
   costoPaca: number // NaN si no vino en la factura
   origen: 'factura' | 'manual'
   lote: number
+  /** fecha/hora ISO de creación en Supabase */
+  creadoEn?: string
 }
 
 export type InvoiceBatch = {

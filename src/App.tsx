@@ -661,7 +661,14 @@ export const App = () => {
           </div>
 
           <div className={activeSection === 'informe' ? 'block' : 'hidden'}>
-            <InformeVentas report={report} totals={totals} />
+            <InformeVentas
+              pacas={db.pacas}
+              records={records}
+              entries={entries}
+              baseStock={baseStock}
+              stock={stock}
+              totals={totals}
+            />
           </div>
         </main>
       </div>

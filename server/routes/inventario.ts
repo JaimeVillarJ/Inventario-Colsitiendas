@@ -35,6 +35,7 @@ interface VentaDbRow {
   unidades_descontadas: number | string
   origen: 'manual' | 'importado'
   lote: number | string | null
+  creado_en?: Date | string | null
 }
 
 interface IngresoDbRow {
@@ -49,6 +50,7 @@ interface IngresoDbRow {
   unidades_agregadas: number | string
   costo_paca: number | string | null
   origen: 'factura' | 'manual'
+  creado_en?: Date | string | null
 }
 
 interface LoteImportacionDbRow {
@@ -95,6 +97,11 @@ export interface PacaApi {
   unidades: UnidadApi[]
 }
 
+const toIso = (d?: Date | string | null): string | undefined => {
+  if (!d) return undefined
+  return d instanceof Date ? d.toISOString() : new Date(d).toISOString()
+}
+
 const mapVenta = (v: VentaDbRow) => ({
   id: Number(v.id),
   hora: v.hora,
@@ -107,6 +114,7 @@ const mapVenta = (v: VentaDbRow) => ({
   unidadesDescontadas: Number(v.unidades_descontadas),
   origen: v.origen,
   ...(v.lote !== null ? { lote: Number(v.lote) } : {}),
+  ...(v.creado_en ? { creadoEn: toIso(v.creado_en) } : {}),
 })
 
 const mapIngreso = (e: IngresoDbRow) => ({
@@ -121,6 +129,7 @@ const mapIngreso = (e: IngresoDbRow) => ({
   costoPaca: e.costo_paca === null ? null : Number(e.costo_paca),
   origen: e.origen,
   lote: Number(e.lote),
+  ...(e.creado_en ? { creadoEn: toIso(e.creado_en) } : {}),
 })
 
 const mapLoteImportacion = (b: LoteImportacionDbRow) => ({
@@ -181,7 +190,7 @@ inventarioRouter.get('/', async (_req, res) => {
       pool.query<VentaDbRow>(
         `select
            id, hora, tipo, codigo, nombre, cantidad, precio,
-           paca_codigo, unidades_descontadas, origen, lote
+           paca_codigo, unidades_descontadas, origen, lote, creado_en
          from public.ventas_inventario
          order by id asc`
       ),
@@ -189,7 +198,7 @@ inventarioRouter.get('/', async (_req, res) => {
         `select
            id, lote, hora, paca_codigo, nombre,
            cantidad_pacas, unidades_sueltas, unidades_por_paca,
-           unidades_agregadas, costo_paca, origen
+           unidades_agregadas, costo_paca, origen, creado_en
          from public.ingresos_inventario
          order by id asc`
       ),
@@ -334,7 +343,7 @@ inventarioRouter.post('/ventas', async (req, res) => {
        ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        returning
          id, hora, tipo, codigo, nombre, cantidad, precio,
-         paca_codigo, unidades_descontadas, origen, lote`,
+         paca_codigo, unidades_descontadas, origen, lote, creado_en`,
       [
         body.hora || new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' }),
         body.tipo,
@@ -442,7 +451,7 @@ inventarioRouter.post('/importaciones', async (req, res) => {
          ) values ($1, $2, $3, $4, $5, $6, $7, $8, 'importado', $9)
          returning
            id, hora, tipo, codigo, nombre, cantidad, precio,
-           paca_codigo, unidades_descontadas, origen, lote`,
+           paca_codigo, unidades_descontadas, origen, lote, creado_en`,
         [
           hora,
           r.tipo,
@@ -632,7 +641,7 @@ inventarioRouter.post('/ingresos', async (req, res) => {
          returning
            id, lote, hora, paca_codigo, nombre,
            cantidad_pacas, unidades_sueltas, unidades_por_paca,
-           unidades_agregadas, costo_paca, origen`,
+           unidades_agregadas, costo_paca, origen, creado_en`,
         [
           batch.lote,
           hora,
