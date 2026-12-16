@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { assertDbConfigured, pool } from './db.ts'
+import { assertDbConfigured, pool } from './db.js'
 
 interface UnidadJson {
   codigo: string

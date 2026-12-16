@@ -7,13 +7,14 @@ export const isPasswordPlaceholder = (url?: string) =>
   Boolean(url && url.includes('[YOUR-DATABASE-PASSWORD]'))
 
 const useSsl = (process.env.PGSSLMODE ?? 'require').toLowerCase() !== 'disable'
+const maxConnections = process.env.VERCEL ? 3 : 10
 
 export const pool = new Pool(
   connectionString
     ? {
         connectionString,
         ssl: useSsl ? { rejectUnauthorized: false } : false,
-        max: 10,
+        max: maxConnections,
         idleTimeoutMillis: 30_000,
         connectionTimeoutMillis: 10_000,
       }
@@ -24,7 +25,7 @@ export const pool = new Pool(
         user: process.env.PGUSER ?? 'postgres',
         password: process.env.PGPASSWORD,
         ssl: useSsl ? { rejectUnauthorized: false } : false,
-        max: 10,
+        max: maxConnections,
         idleTimeoutMillis: 30_000,
         connectionTimeoutMillis: 10_000,
       }

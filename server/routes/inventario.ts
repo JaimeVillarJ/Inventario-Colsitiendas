@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { assertDbConfigured, pool } from '../db.ts'
+import { assertDbConfigured, pool } from '../db.js'
 
 interface PacaDbRow {
   codigo: string
