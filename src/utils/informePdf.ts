@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
-import type { StockEntry } from '../types/Inventario'
+import type { SaleRecord, StockEntry } from '../types/Inventario'
 import { money, num } from './Inventario'
 
 export type SalesSummaryRow = {
@@ -36,6 +36,8 @@ export type InformePdfData = {
     unidadesVendidas: number
     unidadesDescontadas: number
     totalRegistrosVenta: number
+    ventasManuales: number
+    ventasImportadas: number
     costoCompras: number
     pacasIngresadas: number
     unidadesIngresadas: number
@@ -47,11 +49,19 @@ export type InformePdfData = {
   }
   ingresos: StockEntry[]
   ventas: SalesSummaryRow[]
+  ventasDetalle: SaleRecord[]
   balancePacas: PacaBalanceRow[]
 }
 
 type JsPdfWithAutoTable = jsPDF & {
   lastAutoTable?: { finalY: number }
+}
+
+const formatShortDate = (iso?: string): string => {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return '—'
+  return d.toLocaleDateString('es-CO', { day: '2-digit', month: '2-digit', year: '2-digit' })
 }
 
 const loadLogoDataUrl = async (): Promise<string | null> => {
@@ -71,7 +81,11 @@ const loadLogoDataUrl = async (): Promise<string | null> => {
 }
 
 export const exportarInformePdf = async (data: InformePdfData) => {
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' }) as JsPdfWithAutoTable
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'letter',
+  }) as JsPdfWithAutoTable
   const pageWidth = doc.internal.pageSize.getWidth()
   const pageHeight = doc.internal.pageSize.getHeight()
   const margin = 14
@@ -82,9 +96,9 @@ export const exportarInformePdf = async (data: InformePdfData) => {
   })
 
   // Encabezado con colores de marca Colsitiendas
-  doc.setFillColor(29, 78, 216) // azul #1d4ed8
+  doc.setFillColor(29, 78, 216)
   doc.rect(0, 0, pageWidth, 28, 'F')
-  doc.setFillColor(250, 204, 21) // amarillo #facc15
+  doc.setFillColor(250, 204, 21)
   doc.rect(0, 28, pageWidth, 2, 'F')
 
   const logo = await loadLogoDataUrl()
@@ -94,7 +108,7 @@ export const exportarInformePdf = async (data: InformePdfData) => {
       doc.addImage(logo, 'PNG', margin, 5, 18, 18)
       titleX = margin + 22
     } catch {
-      // Si el navegador no puede decodificar la imagen, continuar sin logo
+      // Continuar sin logo si no puede decodificarse
     }
   }
 
@@ -111,9 +125,12 @@ export const exportarInformePdf = async (data: InformePdfData) => {
   let y = 36
   const gap = 4
   const cardW = (contentWidth - gap * 2) / 3
-  const cardH = 18
+  const cardH = 19
 
   const { resumen } = data
+  const estadoResultado =
+    resumen.gananciaNeta > 0 ? 'GANANCIA' : resumen.gananciaNeta < 0 ? 'PÉRDIDA' : 'EQUILIBRIO'
+
   const cards: Array<{
     titulo: string
     valor: string
@@ -122,9 +139,9 @@ export const exportarInformePdf = async (data: InformePdfData) => {
     accent: [number, number, number]
   }> = [
     {
-      titulo: 'Total vendido',
+      titulo: `Dinero recibido (${resumen.totalRegistrosVenta} ventas)`,
       valor: money.format(resumen.dineroVendido),
-      detalle: `${num.format(resumen.pacasVendidas)} pacas · ${num.format(resumen.unidadesVendidas)} und (${resumen.totalRegistrosVenta} reg.)`,
+      detalle: `Caja: ${resumen.ventasManuales} · Imp.: ${resumen.ventasImportadas} · ${num.format(resumen.pacasVendidas)}p / ${num.format(resumen.unidadesVendidas)}u`,
       bg: [240, 249, 255],
       accent: [3, 105, 161],
     },
@@ -136,12 +153,12 @@ export const exportarInformePdf = async (data: InformePdfData) => {
       accent: [67, 56, 202],
     },
     {
-      titulo: 'Ganancia neta (Ventas - Compras)',
+      titulo: `Balance: ${estadoResultado}`,
       valor: money.format(resumen.gananciaNeta),
       detalle:
         resumen.gananciaBrutaEstimada !== null
           ? `Margen est. vendido: ${money.format(resumen.gananciaBrutaEstimada)} (${resumen.ventasConCostoPct}%)`
-          : 'Sin costos de factura para margen unitario',
+          : 'Ventas menos compras del período',
       bg: resumen.gananciaNeta >= 0 ? [236, 253, 245] : [254, 242, 242],
       accent: resumen.gananciaNeta >= 0 ? [4, 120, 87] : [185, 28, 28],
     },
@@ -153,7 +170,7 @@ export const exportarInformePdf = async (data: InformePdfData) => {
       accent: [68, 64, 60],
     },
     {
-      titulo: 'Unidades vendidas (descontadas)',
+      titulo: 'Unidades vendidas',
       valor: `-${num.format(resumen.unidadesDescontadas)} und`,
       detalle: `${num.format(resumen.pacasVendidas)} pacas · ${num.format(resumen.unidadesVendidas)} und sueltas`,
       bg: [245, 245, 244],
@@ -190,8 +207,8 @@ export const exportarInformePdf = async (data: InformePdfData) => {
 
     doc.setTextColor(87, 83, 78)
     doc.setFont('helvetica', 'normal')
-    doc.setFontSize(6.8)
-    doc.text(c.detalle, x + 3, cy + 15.8, { maxWidth: cardW - 6 })
+    doc.setFontSize(6.6)
+    doc.text(c.detalle, x + 3, cy + 16.2, { maxWidth: cardW - 6 })
   })
 
   y += cardH * 2 + gap + 8
@@ -209,7 +226,7 @@ export const exportarInformePdf = async (data: InformePdfData) => {
   }
 
   // 1. Pacas ingresadas en el período
-  drawSectionTitle('1. Pacas ingresadas en el período')
+  drawSectionTitle('1. Compras / Pacas ingresadas en el período')
   if (data.ingresos.length === 0) {
     doc.setTextColor(120, 113, 108)
     doc.setFont('helvetica', 'normal')
@@ -220,18 +237,18 @@ export const exportarInformePdf = async (data: InformePdfData) => {
     autoTable(doc, {
       startY: y,
       margin: { left: margin, right: margin },
-      styles: { fontSize: 7.5, cellPadding: 2 },
+      styles: { fontSize: 7.2, cellPadding: 1.8 },
       headStyles: { fillColor: [67, 56, 202], textColor: 255, fontStyle: 'bold' },
       footStyles: { fillColor: [238, 242, 255], textColor: [30, 27, 75], fontStyle: 'bold' },
-      head: [['Hora', 'Lote', 'Producto (Paca)', 'Pacas', 'Sueltas', 'Total und', 'Costo/paca', 'Total compra']],
+      head: [['Fecha', 'Hora', 'Lote', 'Producto (Paca)', 'Pacas', 'Total und', 'Costo/paca', 'Total compra']],
       body: data.ingresos.map((e) => {
         const sub = e.costoPaca > 0 && e.cantidadPacas > 0 ? e.cantidadPacas * e.costoPaca : 0
         return [
+          formatShortDate(e.creadoEn),
           e.hora,
           `#${e.lote}`,
           e.nombre,
           `+${num.format(e.cantidadPacas)}`,
-          e.unidadesSueltas > 0 ? `+${num.format(e.unidadesSueltas)}` : '0',
           `+${num.format(e.unidadesAgregadas)}`,
           e.costoPaca > 0 ? money.format(e.costoPaca) : '—',
           sub > 0 ? money.format(sub) : '—',
@@ -241,16 +258,15 @@ export const exportarInformePdf = async (data: InformePdfData) => {
         [
           'Total',
           '',
-          `${data.ingresos.length} ${data.ingresos.length === 1 ? 'movimiento' : 'movimientos'}`,
-          `+${num.format(resumen.pacasIngresadas)}`,
           '',
+          `${data.ingresos.length} ${data.ingresos.length === 1 ? 'ingreso' : 'ingresos'}`,
+          `+${num.format(resumen.pacasIngresadas)}`,
           `+${num.format(resumen.unidadesIngresadas)}`,
           '',
           money.format(resumen.costoCompras),
         ],
       ],
       columnStyles: {
-        3: { halign: 'right' },
         4: { halign: 'right' },
         5: { halign: 'right' },
         6: { halign: 'right' },
@@ -260,9 +276,9 @@ export const exportarInformePdf = async (data: InformePdfData) => {
     y = (doc.lastAutoTable?.finalY ?? y) + 9
   }
 
-  // 2. Ventas realizadas en el período
-  drawSectionTitle('2. Ventas realizadas en el período')
-  if (data.ventas.length === 0) {
+  // 2. Registro de ventas (Caja registradora e importadas)
+  drawSectionTitle('2. Registro detallado de ventas (Caja registradora / Importadas)')
+  if (data.ventasDetalle.length === 0) {
     doc.setTextColor(120, 113, 108)
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(9)
@@ -272,9 +288,50 @@ export const exportarInformePdf = async (data: InformePdfData) => {
     autoTable(doc, {
       startY: y,
       margin: { left: margin, right: margin },
-      styles: { fontSize: 7.5, cellPadding: 2 },
+      styles: { fontSize: 7.2, cellPadding: 1.8 },
       headStyles: { fillColor: [3, 105, 161], textColor: 255, fontStyle: 'bold' },
       footStyles: { fillColor: [240, 249, 255], textColor: [12, 74, 110], fontStyle: 'bold' },
+      head: [['Fecha', 'Hora', 'Origen', 'Tipo', 'Producto', 'Cant.', 'Precio', 'Total']],
+      body: data.ventasDetalle.map((r) => [
+        formatShortDate(r.creadoEn),
+        r.hora,
+        r.origen === 'importado' ? 'Importado' : 'Caja',
+        r.tipo === 'paca' ? 'Paca' : 'Unidad',
+        r.nombre,
+        num.format(r.cantidad),
+        money.format(r.precio),
+        money.format(r.cantidad * r.precio),
+      ]),
+      foot: [
+        [
+          'Total',
+          '',
+          `${resumen.totalRegistrosVenta} ventas`,
+          '',
+          `${num.format(resumen.pacasVendidas)} pacas · ${num.format(resumen.unidadesVendidas)} und`,
+          '',
+          '',
+          money.format(resumen.dineroVendido),
+        ],
+      ],
+      columnStyles: {
+        5: { halign: 'right' },
+        6: { halign: 'right' },
+        7: { halign: 'right' },
+      },
+    })
+    y = (doc.lastAutoTable?.finalY ?? y) + 9
+  }
+
+  // 3. Resumen agrupado de ventas por producto
+  if (data.ventas.length > 0) {
+    drawSectionTitle('3. Resumen de ventas agrupado por producto')
+    autoTable(doc, {
+      startY: y,
+      margin: { left: margin, right: margin },
+      styles: { fontSize: 7.2, cellPadding: 1.8 },
+      headStyles: { fillColor: [14, 116, 144], textColor: 255, fontStyle: 'bold' },
+      footStyles: { fillColor: [236, 254, 255], textColor: [22, 78, 99], fontStyle: 'bold' },
       head: [['Tipo', 'Código', 'Referencia', 'Cant.', 'Und. desc.', 'Precio prom.', 'Total vendido']],
       body: data.ventas.map((r) => [
         r.tipo === 'paca' ? 'Paca' : 'Unidad',
@@ -306,8 +363,8 @@ export const exportarInformePdf = async (data: InformePdfData) => {
     y = (doc.lastAutoTable?.finalY ?? y) + 9
   }
 
-  // 3. Inventario restante y balance por paca
-  drawSectionTitle('3. Inventario restante y balance por paca')
+  // 4. Inventario restante y balance por paca
+  drawSectionTitle('4. Inventario restante y balance por paca')
   autoTable(doc, {
     startY: y,
     margin: { left: margin, right: margin },
@@ -330,7 +387,9 @@ export const exportarInformePdf = async (data: InformePdfData) => {
     body: data.balancePacas.map((b) => [
       b.nombre,
       `${num.format(b.inicialUnidades)} u`,
-      b.ingresoUnidades > 0 ? `+${num.format(b.ingresoPacas)}p (+${num.format(b.ingresoUnidades)}u)` : '—',
+      b.ingresoUnidades > 0
+        ? `+${num.format(b.ingresoPacas)}p (+${num.format(b.ingresoUnidades)}u)`
+        : '—',
       b.vendioUnidades > 0 ? `-${num.format(b.vendioUnidades)} u` : '—',
       num.format(b.restantePacas),
       num.format(b.restanteUnidades),
@@ -370,8 +429,14 @@ export const exportarInformePdf = async (data: InformePdfData) => {
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(7.5)
     doc.setTextColor(120, 113, 108)
-    doc.text(`Colsitiendas · Informe de Ventas e Inventario (${data.periodoTitulo})`, margin, pageHeight - 8)
-    doc.text(`Página ${p} de ${totalPages}`, pageWidth - margin, pageHeight - 8, { align: 'right' })
+    doc.text(
+      `Colsitiendas · Informe de Ventas e Inventario (${data.periodoTitulo})`,
+      margin,
+      pageHeight - 8
+    )
+    doc.text(`Página ${p} de ${totalPages}`, pageWidth - margin, pageHeight - 8, {
+      align: 'right',
+    })
   }
 
   doc.save(data.nombreArchivo)

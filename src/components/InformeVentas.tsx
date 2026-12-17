@@ -25,6 +25,17 @@ const getRecordDateKey = (iso?: string): string => {
   return Number.isNaN(parsed.getTime()) ? getLocalDateKey(new Date()) : getLocalDateKey(parsed)
 }
 
+const formatShortDate = (iso?: string): string => {
+  if (!iso) return 'Hoy'
+  const parsed = new Date(iso)
+  if (Number.isNaN(parsed.getTime())) return 'Hoy'
+  return parsed.toLocaleDateString('es-CO', {
+    day: '2-digit',
+    month: '2-digit',
+    year: '2-digit',
+  })
+}
+
 const formatDateLabel = (dateKey: string): string => {
   const [y, m, d] = dateKey.split('-').map(Number)
   if (!y || !m || !d) return dateKey
@@ -45,7 +56,9 @@ export const InformeVentas = ({
   totals,
 }: InformeVentasProps) => {
   const todayKey = useMemo(() => getLocalDateKey(new Date()), [])
-  const [modoPeriodo, setModoPeriodo] = useState<'dia' | 'todo'>('dia')
+  // Por defecto muestra el acumulado completo para comparar compras y ventas entre días,
+  // con botón rápido a "Hoy" o a cualquier fecha específica.
+  const [modoPeriodo, setModoPeriodo] = useState<'todo' | 'dia'>('todo')
   const [fechaSeleccionada, setFechaSeleccionada] = useState<string>(todayKey)
   const [soloConMovimiento, setSoloConMovimiento] = useState(true)
   const [descargandoPdf, setDescargandoPdf] = useState(false)
@@ -102,10 +115,7 @@ export const InformeVentas = ({
 
   // Balance completo por paca (ingresos del período, ventas del período e inventario restante actual)
   const balancePacasAll = useMemo<PacaBalanceRow[]>(() => {
-    const ingresosPorPaca = new Map<
-      string,
-      { pacas: number; unidades: number; costo: number }
-    >()
+    const ingresosPorPaca = new Map<string, { pacas: number; unidades: number; costo: number }>()
     filteredEntries.forEach((e) => {
       const prev = ingresosPorPaca.get(e.pacaCodigo) ?? { pacas: 0, unidades: 0, costo: 0 }
       const costo = e.costoPaca > 0 && e.cantidadPacas > 0 ? e.cantidadPacas * e.costoPaca : 0
@@ -148,9 +158,7 @@ export const InformeVentas = ({
 
   const balancePacasVisible = useMemo(() => {
     if (!soloConMovimiento) return balancePacasAll
-    const conMov = balancePacasAll.filter(
-      (b) => b.ingresoUnidades > 0 || b.vendioUnidades > 0
-    )
+    const conMov = balancePacasAll.filter((b) => b.ingresoUnidades > 0 || b.vendioUnidades > 0)
     return conMov.length > 0 ? conMov : balancePacasAll
   }, [balancePacasAll, soloConMovimiento])
 
@@ -163,6 +171,8 @@ export const InformeVentas = ({
       .reduce((s, r) => s + r.cantidad, 0)
     const unidadesDescontadas = filteredRecords.reduce((s, r) => s + r.unidadesDescontadas, 0)
     const dineroVendido = filteredRecords.reduce((s, r) => s + r.cantidad * r.precio, 0)
+    const ventasImportadas = filteredRecords.filter((r) => r.origen === 'importado').length
+    const ventasManuales = filteredRecords.length - ventasImportadas
 
     const pacasIngresadas = filteredEntries.reduce((s, e) => s + e.cantidadPacas, 0)
     const unidadesSueltasIngresadas = filteredEntries.reduce((s, e) => s + e.unidadesSueltas, 0)
@@ -193,6 +203,8 @@ export const InformeVentas = ({
       unidadesVendidas,
       unidadesDescontadas,
       totalRegistrosVenta: filteredRecords.length,
+      ventasManuales,
+      ventasImportadas,
       costoCompras,
       pacasIngresadas,
       unidadesSueltasIngresadas,
@@ -218,7 +230,7 @@ export const InformeVentas = ({
     try {
       const nombreArchivo =
         modoPeriodo === 'todo'
-          ? `informe-ventas-colsitiendas-historico.pdf`
+          ? 'informe-ventas-colsitiendas-historico.pdf'
           : `informe-ventas-colsitiendas-${fechaSeleccionada}.pdf`
 
       const { exportarInformePdf } = await import('../utils/informePdf')
@@ -228,6 +240,7 @@ export const InformeVentas = ({
         resumen,
         ingresos: filteredEntries,
         ventas: ventasAgrupadas,
+        ventasDetalle: filteredRecords,
         balancePacas: balancePacasAll,
       })
     } finally {
@@ -236,6 +249,34 @@ export const InformeVentas = ({
   }
 
   const hayMovimientosEnPeriodo = filteredRecords.length > 0 || filteredEntries.length > 0
+  const maxComparacion = Math.max(resumen.dineroVendido, resumen.costoCompras, 1)
+  const ventasBarPct = Math.round((resumen.dineroVendido / maxComparacion) * 100)
+  const comprasBarPct = Math.round((resumen.costoCompras / maxComparacion) * 100)
+
+  const estadoBalance =
+    resumen.gananciaNeta > 0
+      ? {
+          etiqueta: 'GANANCIA',
+          badge: 'bg-emerald-600 text-white',
+          caja: 'border-emerald-200 bg-emerald-50/70',
+          texto: 'text-emerald-900',
+          valor: 'text-emerald-950',
+        }
+      : resumen.gananciaNeta < 0
+        ? {
+            etiqueta: 'PÉRDIDA',
+            badge: 'bg-red-600 text-white',
+            caja: 'border-red-200 bg-red-50/70',
+            texto: 'text-red-900',
+            valor: 'text-red-900',
+          }
+        : {
+            etiqueta: 'EQUILIBRIO',
+            badge: 'bg-stone-600 text-white',
+            caja: 'border-stone-200 bg-stone-50',
+            texto: 'text-stone-700',
+            valor: 'text-stone-900',
+          }
 
   return (
     <section
@@ -255,6 +296,17 @@ export const InformeVentas = ({
           <div className="inline-flex rounded-lg border border-stone-200 bg-stone-50 p-1 text-xs font-medium">
             <button
               type="button"
+              onClick={() => setModoPeriodo('todo')}
+              className={`rounded-md px-3 py-1.5 transition-colors ${
+                modoPeriodo === 'todo'
+                  ? 'bg-stone-900 text-white'
+                  : 'text-stone-700 hover:bg-stone-200/70'
+              }`}
+            >
+              Todo el historial
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 setModoPeriodo('dia')
                 setFechaSeleccionada(todayKey)
@@ -266,17 +318,6 @@ export const InformeVentas = ({
               }`}
             >
               Hoy
-            </button>
-            <button
-              type="button"
-              onClick={() => setModoPeriodo('todo')}
-              className={`rounded-md px-3 py-1.5 transition-colors ${
-                modoPeriodo === 'todo'
-                  ? 'bg-stone-900 text-white'
-                  : 'text-stone-700 hover:bg-stone-200/70'
-              }`}
-            >
-              Todo el historial
             </button>
           </div>
 
@@ -304,23 +345,82 @@ export const InformeVentas = ({
         </div>
       </div>
 
+      {/* Comparativa directa: Ventas recibidas vs Compras (Ganancia o Pérdida) */}
+      <div className={`rounded-xl border p-4 ${estadoBalance.caja}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className={`text-sm font-semibold ${estadoBalance.texto}`}>
+              Comparativa financiera: Ventas recibidas vs Compras (facturas)
+            </h3>
+            <p className="text-xs text-stone-600">
+              {num.format(resumen.totalRegistrosVenta)}{' '}
+              {resumen.totalRegistrosVenta === 1 ? 'venta registrada' : 'ventas registradas'} (
+              {num.format(resumen.ventasManuales)} en caja registradora ·{' '}
+              {num.format(resumen.ventasImportadas)} importadas) frente a{' '}
+              {num.format(filteredEntries.length)}{' '}
+              {filteredEntries.length === 1 ? 'ingreso de factura' : 'ingresos de factura'}.
+            </p>
+          </div>
+          <span className={`rounded-full px-3 py-1 text-xs font-bold tracking-wide ${estadoBalance.badge}`}>
+            {estadoBalance.etiqueta}: {money.format(resumen.gananciaNeta)}
+          </span>
+        </div>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <div className="rounded-lg bg-white/80 p-3">
+            <div className="flex items-center justify-between text-xs font-medium text-sky-900">
+              <span>Dinero recibido por ventas</span>
+              <span className="font-bold tabular-nums">{money.format(resumen.dineroVendido)}</span>
+            </div>
+            <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-sky-100">
+              <div
+                className="h-full rounded-full bg-sky-600 transition-all"
+                style={{ width: `${ventasBarPct}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="rounded-lg bg-white/80 p-3">
+            <div className="flex items-center justify-between text-xs font-medium text-indigo-900">
+              <span>Dinero invertido en compras</span>
+              <span className="font-bold tabular-nums">{money.format(resumen.costoCompras)}</span>
+            </div>
+            <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-indigo-100">
+              <div
+                className="h-full rounded-full bg-indigo-600 transition-all"
+                style={{ width: `${comprasBarPct}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {resumen.gananciaBrutaEstimada !== null && (
+          <p className="mt-3 text-xs text-stone-700">
+            <strong>Margen estimado sobre lo vendido:</strong>{' '}
+            {money.format(resumen.gananciaBrutaEstimada)} (calculado sobre el{' '}
+            {resumen.ventasConCostoPct}% del dinero vendido cuyo producto tiene costo de factura
+            registrado).
+          </p>
+        )}
+      </div>
+
       {/* Tarjetas de resumen financiero y de inventario */}
       <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
         <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-4">
-          <dt className="text-xs font-medium text-sky-900">Total vendido</dt>
+          <dt className="text-xs font-medium text-sky-900">Total recibido por ventas</dt>
           <dd className="mt-1 text-2xl font-bold text-sky-950 tabular-nums">
             {money.format(resumen.dineroVendido)}
           </dd>
           <p className="mt-1 text-xs text-sky-800">
-            {num.format(resumen.pacasVendidas)} pacas · {num.format(resumen.unidadesVendidas)} und (
             {num.format(resumen.totalRegistrosVenta)}{' '}
-            {resumen.totalRegistrosVenta === 1 ? 'venta' : 'ventas'})
+            {resumen.totalRegistrosVenta === 1 ? 'venta' : 'ventas'} ·{' '}
+            {num.format(resumen.pacasVendidas)} pacas · {num.format(resumen.unidadesVendidas)} und
           </p>
         </div>
 
         <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-4">
           <dt className="text-xs font-medium text-indigo-900">
-            Compras ingresadas (facturas)
+            Total compras ingresadas (facturas)
           </dt>
           <dd className="mt-1 text-2xl font-bold text-indigo-950 tabular-nums">
             {money.format(resumen.costoCompras)}
@@ -332,35 +432,17 @@ export const InformeVentas = ({
           </p>
         </div>
 
-        <div
-          className={`rounded-xl border p-4 ${
-            resumen.gananciaNeta >= 0
-              ? 'border-emerald-200 bg-emerald-50/70'
-              : 'border-red-200 bg-red-50/70'
-          }`}
-        >
-          <dt
-            className={`text-xs font-medium ${
-              resumen.gananciaNeta >= 0 ? 'text-emerald-900' : 'text-red-900'
-            }`}
-          >
-            Ganancia neta del período (Ventas − Compras)
+        <div className={`rounded-xl border p-4 ${estadoBalance.caja}`}>
+          <dt className={`text-xs font-medium ${estadoBalance.texto}`}>
+            {estadoBalance.etiqueta} (Ventas − Compras)
           </dt>
-          <dd
-            className={`mt-1 text-2xl font-bold tabular-nums ${
-              resumen.gananciaNeta >= 0 ? 'text-emerald-950' : 'text-red-900'
-            }`}
-          >
+          <dd className={`mt-1 text-2xl font-bold tabular-nums ${estadoBalance.valor}`}>
             {money.format(resumen.gananciaNeta)}
           </dd>
-          <p
-            className={`mt-1 text-xs ${
-              resumen.gananciaNeta >= 0 ? 'text-emerald-800' : 'text-red-800'
-            }`}
-          >
-            {resumen.gananciaBrutaEstimada !== null
-              ? `Utilidad est. sobre lo vendido: ${money.format(resumen.gananciaBrutaEstimada)} (en ${resumen.ventasConCostoPct}% de ventas con costo)`
-              : 'Registra el costo/paca en facturas para calcular margen bruto unitario.'}
+          <p className={`mt-1 text-xs ${estadoBalance.texto}`}>
+            {resumen.gananciaNeta >= 0
+              ? 'Ingresó más dinero por ventas que lo invertido en compras.'
+              : 'Lo invertido en compras supera las ventas del período seleccionado.'}
           </p>
         </div>
 
@@ -379,9 +461,7 @@ export const InformeVentas = ({
         </div>
 
         <div className="rounded-xl border border-stone-200 bg-stone-50 p-4">
-          <dt className="text-xs font-medium text-stone-600">
-            Unidades descontadas por ventas
-          </dt>
+          <dt className="text-xs font-medium text-stone-600">Unidades descontadas por ventas</dt>
           <dd className="mt-1 text-xl font-semibold text-stone-900 tabular-nums">
             -{num.format(resumen.unidadesDescontadas)} und
           </dd>
@@ -405,7 +485,7 @@ export const InformeVentas = ({
       {/* 1. Detalle de pacas ingresadas en el período */}
       <div>
         <h3 className="text-base font-semibold text-stone-900">
-          1. Pacas ingresadas en el período
+          1. Compras / Pacas ingresadas en el período
         </h3>
         {filteredEntries.length === 0 ? (
           <p className="mt-2 text-sm text-stone-500">
@@ -416,22 +496,25 @@ export const InformeVentas = ({
             <table className="w-full min-w-2xl text-left text-sm">
               <thead className="bg-indigo-50/80 text-indigo-950">
                 <tr>
+                  <th className="px-3 py-2 font-medium">Fecha</th>
                   <th className="px-3 py-2 font-medium">Hora</th>
                   <th className="px-3 py-2 font-medium">Lote</th>
                   <th className="px-3 py-2 font-medium">Producto (Paca)</th>
                   <th className="px-3 py-2 text-right font-medium">Pacas</th>
-                  <th className="px-3 py-2 text-right font-medium">Sueltas</th>
                   <th className="px-3 py-2 text-right font-medium">Total und</th>
                   <th className="px-3 py-2 text-right font-medium">Costo/paca</th>
                   <th className="px-3 py-2 text-right font-medium">Total compra</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredEntries.map((e) => {
+                {[...filteredEntries].reverse().map((e) => {
                   const totalCompra =
                     e.costoPaca > 0 && e.cantidadPacas > 0 ? e.cantidadPacas * e.costoPaca : 0
                   return (
                     <tr key={e.id} className="border-t border-stone-100">
+                      <td className="px-3 py-2 text-xs text-stone-500 tabular-nums">
+                        {formatShortDate(e.creadoEn)}
+                      </td>
                       <td className="px-3 py-2 text-stone-500">{e.hora}</td>
                       <td className="px-3 py-2 text-stone-500">#{e.lote}</td>
                       <td className="px-3 py-2">
@@ -440,9 +523,6 @@ export const InformeVentas = ({
                       </td>
                       <td className="px-3 py-2 text-right font-medium text-indigo-800 tabular-nums">
                         +{num.format(e.cantidadPacas)}
-                      </td>
-                      <td className="px-3 py-2 text-right text-stone-600 tabular-nums">
-                        {e.unidadesSueltas > 0 ? `+${num.format(e.unidadesSueltas)}` : '—'}
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums">
                         +{num.format(e.unidadesAgregadas)}
@@ -459,17 +539,12 @@ export const InformeVentas = ({
               </tbody>
               <tfoot className="border-t border-stone-200 bg-stone-50 font-semibold">
                 <tr>
-                  <td className="px-3 py-2" colSpan={3}>
+                  <td className="px-3 py-2" colSpan={4}>
                     Total ingresado ({filteredEntries.length}{' '}
                     {filteredEntries.length === 1 ? 'registro' : 'registros'})
                   </td>
                   <td className="px-3 py-2 text-right text-indigo-900 tabular-nums">
                     +{num.format(resumen.pacasIngresadas)}
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {resumen.unidadesSueltasIngresadas > 0
-                      ? `+${num.format(resumen.unidadesSueltasIngresadas)}`
-                      : '—'}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums">
                     +{num.format(resumen.unidadesIngresadas)}
@@ -485,19 +560,94 @@ export const InformeVentas = ({
         )}
       </div>
 
-      {/* 2. Detalle de ventas realizadas en el período */}
+      {/* 2. Registro detallado de ventas (Caja registradora e importadas) */}
       <div>
         <h3 className="text-base font-semibold text-stone-900">
-          2. Ventas realizadas en el período
+          2. Registro de ventas (Caja registradora e importadas)
         </h3>
-        {ventasAgrupadas.length === 0 ? (
+        {filteredRecords.length === 0 ? (
           <p className="mt-2 text-sm text-stone-500">
             No se registraron ventas en este período.
           </p>
         ) : (
+          <div className="mt-3 max-h-96 overflow-auto rounded-lg border border-stone-200">
+            <table className="w-full min-w-2xl text-left text-sm">
+              <thead className="sticky top-0 bg-sky-50 text-sky-950">
+                <tr>
+                  <th className="px-3 py-2 font-medium">Fecha</th>
+                  <th className="px-3 py-2 font-medium">Hora</th>
+                  <th className="px-3 py-2 font-medium">Origen</th>
+                  <th className="px-3 py-2 font-medium">Tipo</th>
+                  <th className="px-3 py-2 font-medium">Producto</th>
+                  <th className="px-3 py-2 text-right font-medium">Cant.</th>
+                  <th className="px-3 py-2 text-right font-medium">Precio</th>
+                  <th className="px-3 py-2 text-right font-medium">Total recibido</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...filteredRecords].reverse().map((r) => (
+                  <tr key={r.id} className="border-t border-stone-100">
+                    <td className="px-3 py-2 text-xs text-stone-500 tabular-nums">
+                      {formatShortDate(r.creadoEn)}
+                    </td>
+                    <td className="px-3 py-2 text-stone-500">{r.hora}</td>
+                    <td className="px-3 py-2">
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${
+                          r.origen === 'importado'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-sky-100 text-sky-800'
+                        }`}
+                      >
+                        {r.origen === 'importado' ? 'Importado' : 'Caja'}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 text-xs text-stone-600">
+                      {r.tipo === 'paca' ? 'Paca' : 'Unidad'}
+                    </td>
+                    <td className="px-3 py-2">
+                      <span className="font-medium text-stone-900">{r.nombre}</span>
+                      <span className="ml-1.5 text-xs text-stone-400">· {r.codigo}</span>
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums">{num.format(r.cantidad)}</td>
+                    <td className="px-3 py-2 text-right text-stone-600 tabular-nums">
+                      {money.format(r.precio)}
+                    </td>
+                    <td className="px-3 py-2 text-right font-medium text-sky-900 tabular-nums">
+                      {money.format(r.cantidad * r.precio)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="border-t border-stone-200 bg-stone-50 font-semibold">
+                <tr>
+                  <td className="px-3 py-2" colSpan={5}>
+                    Total ({num.format(resumen.totalRegistrosVenta)}{' '}
+                    {resumen.totalRegistrosVenta === 1 ? 'venta' : 'ventas'})
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums">
+                    {num.format(resumen.pacasVendidas)}p · {num.format(resumen.unidadesVendidas)}u
+                  </td>
+                  <td className="px-3 py-2" />
+                  <td className="px-3 py-2 text-right text-sky-900 tabular-nums">
+                    {money.format(resumen.dineroVendido)}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* 3. Resumen agrupado por producto vendido */}
+      {ventasAgrupadas.length > 0 && (
+        <div>
+          <h3 className="text-base font-semibold text-stone-900">
+            3. Ventas agrupadas por producto
+          </h3>
           <div className="mt-3 overflow-x-auto rounded-lg border border-stone-200">
             <table className="w-full min-w-2xl text-left text-sm">
-              <thead className="bg-sky-50/80 text-sky-950">
+              <thead className="bg-stone-100 text-stone-700">
                 <tr>
                   <th className="px-3 py-2 font-medium">Tipo</th>
                   <th className="px-3 py-2 font-medium">Código</th>
@@ -556,15 +706,15 @@ export const InformeVentas = ({
               </tfoot>
             </table>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
-      {/* 3. Balance e inventario restante por paca */}
+      {/* 4. Balance e inventario restante por paca */}
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-semibold text-stone-900">
-              3. Inventario restante y balance por paca
+              4. Inventario restante y balance por paca
             </h3>
             <p className="text-xs text-stone-500">
               Muestra ingresos y ventas del período junto con el inventario restante actual en
