@@ -269,88 +269,39 @@ export const resizeImageToBase64 = (
     img.src = url
   })
 
-/** Analiza la foto de la factura con Gemini (REST, sin librerías extra). */
+/** Analiza la foto de la factura a través de nuestro backend (/api/leer-recibo). */
 export const analyzeInvoicePhotoWithGemini = async (
   apiKey: string,
   base64: string,
   mimeType: string,
   pacas: Paca[]
 ): Promise<GeminiInvoiceResponse> => {
-  const catalogList = pacas
-    .map((p) => `- ${p.codigo} | ${p.nombre} (${p.unidadesPorPaca} und/paca)`)
-    .join('\n')
-
-  const prompt = `Eres un asistente que extrae entradas de inventario de una foto de factura, tirilla de pedido o nota escrita a mano de un proveedor en Colombia.
-
-INSTRUCCIONES IMPORTANTES:
-1. Si la tirilla tiene una sección superior llamada "CONSOLIDADO DE PEDIDO" (hasta "FIN CONSOLIDADO DE PEDIDO"), IGNÓRALA por completo para no duplicar productos. Lee únicamente el detalle de ítems que viene debajo.
-2. En el detalle, cada ítem suele venir en 2 líneas:
-   - Línea 1: cantidad (ej. "CANT. 4" o "C:4 U:0") y el nombre del producto (ej. "QUATRO X12 CJ*1*1500ml").
-   - Línea 2 (a veces en fondo negro con letras blancas): cantidad X $precioUnitario T $total (ej. "4 X $64000 T $256.000").
-   Si es una nota a mano, interpreta "Cant. N" como la cantidad de pacas.
-3. Ignora rayones, chulitos en esfero, arrugas o dedos.
-4. En Colombia el punto es separador de miles ($179.200 = 179200). Devuelve precios y cantidades como números enteros sin signos ni puntos.
-5. Si al pie aparece un resumen de cajas (ej. "Cajas - 19 Unidades - 0"), colócalo en "totalCajasFactura".
-6. Catálogo actual del negocio:
-${catalogList}
-   Asigna "pacaCodigoSugerido" SOLO si el producto corresponde realmente al mismo producto, marca y presentación del catálogo. Si NO está, devuelve null (no fuerces coincidencias).
-
-Responde ÚNICAMENTE con un JSON válido con esta forma exacta:
-{
-  "totalCajasFactura": number | null,
-  "totalFactura": number | null,
-  "items": [
-    {
-      "nombreFactura": "string",
-      "cantidadPacas": number,
-      "unidadesSueltas": number,
-      "costoPaca": number | null,
-      "unidadesPorPacaEstimado": number | null,
-      "pacaCodigoSugerido": "string | null"
-    }
-  ]
-}`
-
-  const body = JSON.stringify({
-    contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType, data: base64 } }] }],
-    generationConfig: { responseMimeType: 'application/json' },
+  const res = await fetch('/api/leer-recibo', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      base64,
+      mimeType,
+      apiKey: apiKey.trim() || undefined,
+      pacas: pacas.map((p) => ({
+        codigo: p.codigo,
+        nombre: p.nombre,
+        unidadesPorPaca: p.unidadesPorPaca,
+      })),
+    }),
   })
 
-  let lastError = ''
-  for (const model of GEMINI_MODELS) {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey.trim() },
-        body,
-      }
-    )
+  const data = (await res.json().catch(() => null)) as
+    | (GeminiInvoiceResponse & { error?: string })
+    | null
 
-    const data = (await res.json().catch(() => ({}))) as {
-      error?: { message?: string }
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>
-    }
-
-    if (!res.ok) {
-      lastError = data.error?.message || `Error HTTP ${res.status} al consultar Gemini.`
-      if (res.status === 404 || /no longer available|not found|not supported/i.test(lastError)) {
-        continue
-      }
-      throw new Error(lastError)
-    }
-
-    const parts = data.candidates?.[0]?.content?.parts ?? []
-    const rawText = parts
-      .filter((p) => !p.thought)
-      .map((p) => p.text ?? '')
-      .join('')
-    const cleaned = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()
-    if (!cleaned) throw new Error('La IA no devolvió datos legibles de la factura.')
-    return JSON.parse(cleaned) as GeminiInvoiceResponse
+  if (!res.ok) {
+    throw new Error(data?.error || `Error HTTP ${res.status} al analizar la factura.`)
   }
-
-  throw new Error(lastError || 'Ningún modelo de Gemini está disponible para esta API key.')
+  if (!data) {
+    throw new Error('El servidor no devolvió datos legibles de la factura.')
+  }
+  return data
 }
 
 /** Alternativa sin API key: lee texto copiado de la factura (ej. con Google Lens). */

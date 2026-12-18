@@ -2,6 +2,7 @@ import 'dotenv/config'
 import cors from 'cors'
 import express from 'express'
 import { assertDbConfigured, pool } from './db.js'
+import leerReciboHandler from './leer-recibo.js'
 import { inventarioRouter } from './routes/inventario.js'
 import { productosRouter } from './routes/productos.js'
 
@@ -23,6 +24,10 @@ app.get('/api/health', async (_req, res) => {
     const message = err instanceof Error ? err.message : 'Error de conexión con Supabase.'
     return res.status(500).json({ ok: false, error: message })
   }
+})
+
+app.post('/api/leer-recibo', async (req, res) => {
+  await leerReciboHandler(req, res)
 })
 
 app.use('/api/inventario', inventarioRouter)

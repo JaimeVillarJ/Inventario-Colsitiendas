@@ -3,6 +3,7 @@ type Req = {
   body?: {
     base64?: string
     mimeType?: string
+    apiKey?: string
     pacas?: Array<{ codigo: string; nombre: string; unidadesPorPaca: number }>
   } | string
 }
@@ -11,31 +12,38 @@ type Res = {
   status: (code: number) => { json: (data: unknown) => void }
 }
 
-const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash']
+const GEMINI_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.6-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-flash',
+]
 
 export default async function handler(req: Req, res: Res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Método no permitido. Usa POST.' })
   }
 
-  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
-    ?.env
-  const apiKey = env?.API_KEY?.trim()
-  if (!apiKey) {
-    return res.status(500).json({
-      error: 'Falta la variable de entorno API_KEY en el archivo .env (o en Vercel).',
-    })
-  }
-
   let body: {
     base64?: string
     mimeType?: string
+    apiKey?: string
     pacas?: Array<{ codigo: string; nombre: string; unidadesPorPaca: number }>
   }
   try {
     body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body ?? {})
   } catch {
     return res.status(400).json({ error: 'El cuerpo de la petición no es JSON válido.' })
+  }
+
+  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
+    ?.env
+  const apiKey = body.apiKey?.trim() || env?.GEMINI_API_KEY?.trim() || env?.API_KEY?.trim()
+  if (!apiKey) {
+    return res.status(400).json({
+      error:
+        'Falta configurar la API Key de Gemini (ingrésala arriba en «Configurar API Key» o define API_KEY en .env / Vercel).',
+    })
   }
 
   const base64 = body.base64?.trim()
@@ -89,17 +97,25 @@ Responde ÚNICAMENTE con un JSON válido con esta forma exacta:
   let lastError = 'No se pudo consultar Gemini.'
 
   for (const model of GEMINI_MODELS) {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-        },
-        body: payload,
-      }
-    )
+    let response: Response
+    try {
+      response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey,
+          },
+          body: payload,
+        }
+      )
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Error de red'
+      return res.status(502).json({
+        error: `No se pudo conectar con Gemini desde el servidor (${msg}). Si estás en una red con proxy/firewall local, pruébalo desde el despliegue en Vercel o usa «Pegar texto (Google Lens)».`,
+      })
+    }
 
     const data = (await response.json().catch(() => ({}))) as {
       error?: { message?: string }

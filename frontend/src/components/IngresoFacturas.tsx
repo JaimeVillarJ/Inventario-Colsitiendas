@@ -147,13 +147,6 @@ export const IngresoFactura = ({
   }
 
   const analyzeInvoiceFile = async (file: File) => {
-    if (!geminiKey.trim()) {
-      setShowApiConfig(true)
-      setInvoiceError(
-        'Ingresa tu API key de Gemini en el campo de arriba y luego pulsa «Leer foto con IA», o usa «Pegar texto de factura (Google Lens)».'
-      )
-      return
-    }
     setInvoiceError('')
     setInvoiceLoading(true)
     try {
@@ -168,9 +161,10 @@ export const IngresoFactura = ({
       )
       setInvoiceRows(draft)
     } catch (err) {
-      setInvoiceError(
+      const msg =
         err instanceof Error ? err.message : 'Ocurrió un error al analizar la foto de la factura.'
-      )
+      if (/api key|api_key/i.test(msg)) setShowApiConfig(true)
+      setInvoiceError(msg)
     } finally {
       setInvoiceLoading(false)
     }
@@ -357,8 +351,8 @@ export const IngresoFactura = ({
         {invoiceFile && invoiceRows.length === 0 && (
           <button
             type="button"
-            onClick={() => analyzeInvoiceFile(invoiceFile)}
-            disabled={invoiceLoading || !geminiKey.trim()}
+            onClick={() => void analyzeInvoiceFile(invoiceFile)}
+            disabled={invoiceLoading}
             className="rounded-md border border-indigo-600 bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-800 hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {invoiceLoading ? 'Leyendo…' : '✨ Leer foto con IA'}
