@@ -28,7 +28,7 @@ interface InventarioJson {
 }
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const inventarioPath = path.resolve(__dirname, '../public/inventario.json')
+const inventarioPath = path.resolve(__dirname, '../frontend/public/inventario.json')
 
 const main = async () => {
   const configError = assertDbConfigured()

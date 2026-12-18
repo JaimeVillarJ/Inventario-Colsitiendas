@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:server": "tsx watch server/index.ts",
-    "start:server": "tsx server/index.ts",
-    "seed:inventario": "tsx server/seed-inventario.ts",
+    "dev:server": "tsx watch backend/index.ts",
+    "start:server": "tsx backend/index.ts",
+    "seed:inventario": "tsx backend/seed-inventario.ts",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview"

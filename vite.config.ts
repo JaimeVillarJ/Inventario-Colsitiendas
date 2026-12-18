@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react-swc'
 import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
+  root: 'frontend',
+  envDir: '..',
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {
@@ -11,5 +13,9 @@ export default defineConfig({
         changeOrigin: true,
       },
     },
+  },
+  build: {
+    outDir: '../dist',
+    emptyOutDir: true,
   },
 })
