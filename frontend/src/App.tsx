@@ -372,8 +372,12 @@ export const App = () => {
     }
   }
 
-  const handleConfirmInvoice = async (draftRows: InvoiceDraftRow[]): Promise<string | null> => {
-    if (!db) return 'Inventario no cargado.'
+  const handleConfirmInvoice = async (
+    draftRows: InvoiceDraftRow[]
+  ): Promise<
+    { error: string } | { error: null; batch: InvoiceBatch; entries: StockEntry[] }
+  > => {
+    if (!db) return { error: 'Inventario no cargado.' }
     const hora = new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })
 
     const usedCodes = new Set<string>()
@@ -458,7 +462,7 @@ export const App = () => {
     }
 
     if (entriesPayload.length === 0) {
-      return 'No hay filas válidas seleccionadas para agregar al inventario.'
+      return { error: 'No hay filas válidas seleccionadas para agregar al inventario.' }
     }
 
     try {
@@ -473,7 +477,7 @@ export const App = () => {
         }),
       })
       if (!res.ok) {
-        return await parseApiError(res, 'No se pudo guardar el ingreso en Supabase')
+        return { error: await parseApiError(res, 'No se pudo guardar el ingreso en Supabase') }
       }
 
       const saved = (await res.json()) as {
@@ -493,11 +497,14 @@ export const App = () => {
         writeStorageJson(ALIAS_STORAGE_KEY, nextAliases)
       }
 
-      setEntries((prev) => [...prev, ...saved.entries.map(normalizeEntry)])
+      const normalizedEntries = saved.entries.map(normalizeEntry)
+      setEntries((prev) => [...prev, ...normalizedEntries])
       setInvoiceBatches((prev) => [...prev, saved.batch])
-      return null
+      return { error: null, batch: saved.batch, entries: normalizedEntries }
     } catch (err) {
-      return err instanceof Error ? err.message : 'Error de red al guardar el ingreso.'
+      return {
+        error: err instanceof Error ? err.message : 'Error de red al guardar el ingreso.',
+      }
     }
   }
 

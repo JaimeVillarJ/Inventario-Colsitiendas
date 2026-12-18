@@ -5,6 +5,7 @@ import { assertDbConfigured, pool } from './db.js'
 import leerReciboHandler from './leer-recibo.js'
 import { inventarioRouter } from './routes/inventario.js'
 import { productosRouter } from './routes/productos.js'
+import { whatsappRouter } from './whatsapp/router.js'
 
 export const app = express()
 
@@ -32,5 +33,6 @@ app.post('/api/leer-recibo', async (req, res) => {
 
 app.use('/api/inventario', inventarioRouter)
 app.use('/api/productos', productosRouter)
+app.use('/api/whatsapp', whatsappRouter)
 
 export default app

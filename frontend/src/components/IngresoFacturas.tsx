@@ -20,6 +20,8 @@ import {
   resizeImageToBase64,
   writeStorageText,
 } from '../utils/Inventario'
+import { sendInvoiceWhatsApp, type WhatsAppSendState } from '../whatsapp/service'
+import { WhatsAppNotice } from '../whatsapp/WhatsAppNotice'
 
 type IngresoFacturaProps = {
   pacas: Paca[]
@@ -29,7 +31,9 @@ type IngresoFacturaProps = {
   entries: StockEntry[]
   invoiceBatches: InvoiceBatch[]
   hasNewPacas: boolean
-  onConfirmInvoice: (rows: InvoiceDraftRow[]) => Promise<string | null> | string | null
+  onConfirmInvoice: (
+    rows: InvoiceDraftRow[]
+  ) => Promise<{ error: string } | { error: null; batch: InvoiceBatch; entries: StockEntry[] }>
   onUndoInvoiceBatch: (lote: number) => Promise<string | null> | string | null
   onDownloadUpdatedJson: () => void
 }
@@ -60,6 +64,7 @@ export const IngresoFactura = ({
   const [invoiceExpectedCajas, setInvoiceExpectedCajas] = useState<number | null>(null)
   const [invoiceRawText, setInvoiceRawText] = useState('')
   const [savingInvoice, setSavingInvoice] = useState(false)
+  const [whatsappState, setWhatsappState] = useState<WhatsAppSendState>({ status: 'idle' })
 
   // Libera la vista previa de la foto anterior cuando cambia
   useEffect(() => {
@@ -238,14 +243,23 @@ export const IngresoFactura = ({
 
   const handleConfirm = async () => {
     if (savingInvoice) return
+    const fileToSend = invoiceFile
     setSavingInvoice(true)
     try {
-      const err = await onConfirmInvoice(invoiceRows)
-      if (err) {
-        setInvoiceError(err)
+      const result = await onConfirmInvoice(invoiceRows)
+      if (result.error !== null) {
+        setInvoiceError(result.error)
         return
       }
       clearInvoiceDraft()
+      setWhatsappState({ status: 'sending', lote: result.batch.lote })
+      void sendInvoiceWhatsApp({
+        file: fileToSend,
+        batch: result.batch,
+        entries: result.entries,
+      }).then((nextState) => {
+        setWhatsappState(nextState)
+      })
     } finally {
       setSavingInvoice(false)
     }
@@ -408,6 +422,11 @@ export const IngresoFactura = ({
           {invoiceError}
         </p>
       )}
+
+      <WhatsAppNotice
+        state={whatsappState}
+        onDismiss={() => setWhatsappState({ status: 'idle' })}
+      />
 
       {invoiceLoading && (
         <p className="mt-3 text-sm text-indigo-700">
