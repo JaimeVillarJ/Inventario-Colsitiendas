@@ -20,8 +20,16 @@ import {
   resizeImageToBase64,
   writeStorageText,
 } from '../utils/Inventario'
-import { sendInvoiceWhatsApp, type WhatsAppSendState } from '../whatsapp/service'
-import { WhatsAppNotice } from '../whatsapp/WhatsAppNotice'
+import {
+  connectWhatsApp,
+  disconnectWhatsApp,
+  fetchWhatsAppStatus,
+  sendInvoiceWhatsApp,
+  WHATSAPP_DESTINO,
+  type WhatsAppConnectionStatus,
+  type WhatsAppSendState,
+} from '../whatsapp/service'
+import { WhatsAppConnectionBar, WhatsAppNotice } from '../whatsapp/WhatsAppNotice'
 
 type IngresoFacturaProps = {
   pacas: Paca[]
@@ -65,6 +73,123 @@ export const IngresoFactura = ({
   const [invoiceRawText, setInvoiceRawText] = useState('')
   const [savingInvoice, setSavingInvoice] = useState(false)
   const [whatsappState, setWhatsappState] = useState<WhatsAppSendState>({ status: 'idle' })
+  const [whatsappConn, setWhatsappConn] = useState<WhatsAppConnectionStatus | null>(null)
+  const [whatsappConnBusy, setWhatsappConnBusy] = useState(false)
+  const [whatsappConnError, setWhatsappConnError] = useState('')
+  const [invoiceFilesByLote, setInvoiceFilesByLote] = useState<Record<number, File>>({})
+
+  const refreshWhatsAppStatus = async () => {
+    try {
+      const next = await fetchWhatsAppStatus()
+      setWhatsappConn(next)
+      setWhatsappConnError('')
+    } catch (err) {
+      setWhatsappConnError(
+        err instanceof Error ? err.message : 'No se pudo consultar el estado de WhatsApp.'
+      )
+    }
+  }
+
+  useEffect(() => {
+    let active = true
+    fetchWhatsAppStatus()
+      .then((next) => {
+        if (!active) return
+        setWhatsappConn(next)
+        setWhatsappConnError('')
+      })
+      .catch((err: unknown) => {
+        if (!active) return
+        setWhatsappConnError(
+          err instanceof Error ? err.message : 'No se pudo consultar el estado de WhatsApp.'
+        )
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const shouldPollWhatsApp =
+    whatsappConn?.status === 'connecting' || whatsappConn?.status === 'qr'
+
+  useEffect(() => {
+    if (!shouldPollWhatsApp) return
+    let active = true
+    const timer = window.setInterval(() => {
+      fetchWhatsAppStatus()
+        .then((next) => {
+          if (!active) return
+          setWhatsappConn(next)
+          setWhatsappConnError('')
+        })
+        .catch((err: unknown) => {
+          if (!active) return
+          setWhatsappConnError(
+            err instanceof Error ? err.message : 'No se pudo consultar el estado de WhatsApp.'
+          )
+        })
+    }, 2500)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [shouldPollWhatsApp])
+
+  const handleConnectWhatsApp = async () => {
+    if (whatsappConnBusy) return
+    setWhatsappConnBusy(true)
+    setWhatsappConnError('')
+    try {
+      const next = await connectWhatsApp()
+      setWhatsappConn(next)
+    } catch (err) {
+      setWhatsappConnError(
+        err instanceof Error ? err.message : 'No se pudo iniciar la conexión con WhatsApp.'
+      )
+    } finally {
+      setWhatsappConnBusy(false)
+    }
+  }
+
+  const handleDisconnectWhatsApp = async () => {
+    if (whatsappConnBusy) return
+    setWhatsappConnBusy(true)
+    setWhatsappConnError('')
+    try {
+      const next = await disconnectWhatsApp()
+      setWhatsappConn(next)
+    } catch (err) {
+      setWhatsappConnError(
+        err instanceof Error ? err.message : 'No se pudo desvincular WhatsApp.'
+      )
+    } finally {
+      setWhatsappConnBusy(false)
+    }
+  }
+
+  const handleSendBatchWhatsApp = async (
+    batch: InvoiceBatch,
+    batchEntries: StockEntry[],
+    file: File | null
+  ) => {
+    setWhatsappState({
+      status: 'sending',
+      lote: batch.lote,
+      batch,
+      entries: batchEntries,
+      file,
+    })
+    const nextState = await sendInvoiceWhatsApp({
+      file,
+      batch,
+      entries: batchEntries,
+      to: WHATSAPP_DESTINO,
+    })
+    setWhatsappState(nextState)
+    if (nextState.status === 'not_connected') {
+      void refreshWhatsAppStatus()
+    }
+  }
 
   // Libera la vista previa de la foto anterior cuando cambia
   useEffect(() => {
@@ -252,13 +377,15 @@ export const IngresoFactura = ({
         return
       }
       clearInvoiceDraft()
-      setWhatsappState({ status: 'sending', lote: result.batch.lote })
-      void sendInvoiceWhatsApp({
-        file: fileToSend,
+      if (fileToSend) {
+        setInvoiceFilesByLote((prev) => ({ ...prev, [result.batch.lote]: fileToSend }))
+      }
+      setWhatsappState({
+        status: 'ready',
+        lote: result.batch.lote,
         batch: result.batch,
         entries: result.entries,
-      }).then((nextState) => {
-        setWhatsappState(nextState)
+        file: fileToSend,
       })
     } finally {
       setSavingInvoice(false)
@@ -271,6 +398,14 @@ export const IngresoFactura = ({
     try {
       const err = await onUndoInvoiceBatch(lote)
       setInvoiceError(err ?? '')
+      if (!err) {
+        setInvoiceFilesByLote((prev) => {
+          if (!(lote in prev)) return prev
+          const next = { ...prev }
+          delete next[lote]
+          return next
+        })
+      }
     } finally {
       setSavingInvoice(false)
     }
@@ -423,8 +558,27 @@ export const IngresoFactura = ({
         </p>
       )}
 
+      <WhatsAppConnectionBar
+        connection={whatsappConn}
+        connectingAction={whatsappConnBusy}
+        connectionError={whatsappConnError}
+        onConnect={() => void handleConnectWhatsApp()}
+        onDisconnect={() => void handleDisconnectWhatsApp()}
+        onRefresh={() => void refreshWhatsAppStatus()}
+      />
+
       <WhatsAppNotice
         state={whatsappState}
+        connected={Boolean(whatsappConn?.connected)}
+        onSendNow={() => {
+          if (whatsappState.status === 'idle' || whatsappState.status === 'sending') return
+          void handleSendBatchWhatsApp(
+            whatsappState.batch,
+            whatsappState.entries,
+            whatsappState.file
+          )
+        }}
+        onConnect={() => void handleConnectWhatsApp()}
         onDismiss={() => setWhatsappState({ status: 'idle' })}
       />
 
@@ -713,14 +867,56 @@ export const IngresoFactura = ({
                         </span>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      disabled={savingInvoice}
-                      onClick={() => void handleUndo(b.lote)}
-                      className="text-xs font-medium text-red-700 hover:underline disabled:opacity-50"
-                    >
-                      Deshacer ingreso
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!invoiceFilesByLote[b.lote] && (
+                        <label className="cursor-pointer rounded border border-stone-300 bg-white px-2 py-1 text-[11px] font-medium text-stone-700 hover:bg-stone-100">
+                          <span>📷 Adjuntar factura</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            capture="environment"
+                            onChange={(e) => {
+                              const picked = e.target.files?.[0]
+                              e.target.value = ''
+                              if (!picked) return
+                              setInvoiceFilesByLote((prev) => ({ ...prev, [b.lote]: picked }))
+                            }}
+                            className="hidden"
+                          />
+                        </label>
+                      )}
+                      {invoiceFilesByLote[b.lote] && (
+                        <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800">
+                          Factura lista
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        disabled={
+                          whatsappState.status === 'sending' && whatsappState.lote === b.lote
+                        }
+                        onClick={() =>
+                          void handleSendBatchWhatsApp(
+                            b,
+                            items,
+                            invoiceFilesByLote[b.lote] ?? null
+                          )
+                        }
+                        className="rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {whatsappState.status === 'sending' && whatsappState.lote === b.lote
+                          ? 'Enviando…'
+                          : 'Enviar por WhatsApp'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingInvoice}
+                        onClick={() => void handleUndo(b.lote)}
+                        className="text-xs font-medium text-red-700 hover:underline disabled:opacity-50"
+                      >
+                        Deshacer ingreso
+                      </button>
+                    </div>
                   </div>
 
                   {items.length > 0 && (

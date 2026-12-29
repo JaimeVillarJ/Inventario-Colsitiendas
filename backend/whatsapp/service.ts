@@ -1,4 +1,5 @@
-import { getWhatsAppConfig } from './config.js'
+import { getWhatsAppConfig, normalizeColombiaPhone } from './config.js'
+import { getWhatsAppSessionSnapshot, sendViaWhatsAppSession } from './session.js'
 
 export type SendInvoiceWhatsAppInput = {
   base64?: string
@@ -9,6 +10,8 @@ export type SendInvoiceWhatsAppInput = {
 
 export type SendInvoiceWhatsAppResult = {
   ok: true
+  provider: 'baileys' | 'cloud_api'
+  from: string
   to: string
   messageId: string | null
   hasImage: boolean
@@ -58,17 +61,11 @@ const uploadWhatsAppMedia = async (
   return data.id
 }
 
-export const sendInvoiceToWhatsApp = async (
+const sendViaCloudApi = async (
   input: SendInvoiceWhatsAppInput
 ): Promise<SendInvoiceWhatsAppResult> => {
   const cfg = getWhatsAppConfig()
-  if (!cfg.configured) {
-    throw new Error(
-      'Faltan WHATSAPP_TOKEN y WHATSAPP_PHONE_NUMBER_ID en las variables de entorno (.env o Vercel).'
-    )
-  }
-
-  const recipient = input.to?.replace(/\D/g, '') || cfg.to
+  const recipient = normalizeColombiaPhone(input.to ?? cfg.to)
   const caption = truncateCaption(input.caption)
   const base64 = input.base64?.trim()
   const mimeType = input.mimeType?.trim() || 'image/jpeg'
@@ -107,14 +104,17 @@ export const sendInvoiceToWhatsApp = async (
     }
   }
 
-  const res = await fetch(`https://graph.facebook.com/${cfg.apiVersion}/${cfg.phoneNumberId}/messages`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${cfg.token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(messagePayload),
-  })
+  const res = await fetch(
+    `https://graph.facebook.com/${cfg.apiVersion}/${cfg.phoneNumberId}/messages`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(messagePayload),
+    }
+  )
 
   const data = (await res.json().catch(() => ({}))) as {
     messages?: Array<{ id?: string }>
@@ -129,8 +129,31 @@ export const sendInvoiceToWhatsApp = async (
 
   return {
     ok: true,
+    provider: 'cloud_api',
+    from: cfg.from,
     to: recipient,
     messageId: data.messages?.[0]?.id ?? null,
     hasImage,
   }
+}
+
+export const sendInvoiceToWhatsApp = async (
+  input: SendInvoiceWhatsAppInput
+): Promise<SendInvoiceWhatsAppResult> => {
+  const cfg = getWhatsAppConfig()
+  const session = getWhatsAppSessionSnapshot()
+
+  if (session.connected) {
+    return sendViaWhatsAppSession(input)
+  }
+
+  if (cfg.cloudApiConfigured) {
+    return sendViaCloudApi(input)
+  }
+
+  throw new Error(
+    cfg.isServerless
+      ? 'WhatsApp directo por QR requiere el backend local activo (npm run dev:server) o configurar WHATSAPP_TOKEN y WHATSAPP_PHONE_NUMBER_ID en Vercel.'
+      : 'WhatsApp aún no está vinculado. Presiona "Conectar WhatsApp" y escanea el código QR desde el 314 303 6317.'
+  )
 }
